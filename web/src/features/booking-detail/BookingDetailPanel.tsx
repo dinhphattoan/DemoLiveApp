@@ -237,6 +237,7 @@ export function BookingDetailPanel() {
       setEditConfirm(null);
       setCancelDateDialog(false);
       setCancelDateConfirm(false);
+      setCancelDate('');
       setCancelWholeDialog(false);
     } catch (cause) {
       handleMutationError(cause, mutation);
@@ -518,7 +519,7 @@ export function BookingDetailPanel() {
                   <FormLabel id="cancel-date-label">Choose an upcoming date</FormLabel>
                   <Select
                     labelId="cancel-date-label"
-                    value={cancelDate}
+                    value={selectedCancelOccurrence ? cancelDate : ''}
                     onChange={(event) => setCancelDate(event.target.value)}
                     displayEmpty
                   >

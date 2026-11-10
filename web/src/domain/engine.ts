@@ -42,7 +42,36 @@ export type Clash = {
   otherUserName?: string | null;
 };
 
-const error = (code: string, field: string, message = code): ValidationError => ({ code, field, message });
+const validationMessages: Readonly<Record<string, string>> = {
+  crosses_midnight: 'The end time must be later on the same day; bookings cannot cross midnight.',
+  date_in_past: 'The date cannot be in the past.',
+  date_out_of_range: 'The date is outside the allowed range.',
+  day_of_month_range: 'Choose a day of the month from 1 to 31.',
+  deadline_negative: 'The cancellation deadline cannot be negative.',
+  end_midnight_not_allowed: 'The end time cannot be midnight (00:00).',
+  every_integer: 'The repeat interval must be a whole number.',
+  every_min_1: 'The repeat interval must be at least 1.',
+  expands_to_nothing: 'This schedule does not produce any dates in the selected period.',
+  invalid_date: 'Enter a valid date.',
+  invalid_duration: 'The booking duration is not valid.',
+  invalid_recurrence_interval: 'Choose daily, weekly or monthly.',
+  invalid_schedule_type: 'Choose a single date or a recurring schedule.',
+  invalid_time: 'Enter a valid time (HH:mm).',
+  invalid_time_zone: 'The time zone is not valid.',
+  negative_price: 'The price cannot be negative.',
+  percent_range: 'The percentage must be between 0 and 100.',
+  period_inverted: 'The start date must be on or before the end date.',
+  required: 'This field is required.',
+  single_date_period: 'A single-date booking must start and end on the same date.',
+  start_not_before_end: 'The start time must be earlier than the end time.',
+  time_in_past: 'The start time cannot be in the past.',
+  weekday_invalid: 'Choose valid weekdays.',
+  weekday_required: 'Choose at least one weekday.',
+};
+
+export const validationMessage = (code: string): string => validationMessages[code] ?? 'This value is not valid.';
+
+const error = (code: string, field: string, message = validationMessage(code)): ValidationError => ({ code, field, message });
 const dateOrdinal = (date: string): number => Date.parse(`${date}T00:00:00Z`) / 86_400_000;
 const ordinalDate = (ordinal: number): string => new Date(ordinal * 86_400_000).toISOString().slice(0, 10);
 const compareDate = (a: string, b: string): number => a.localeCompare(b);

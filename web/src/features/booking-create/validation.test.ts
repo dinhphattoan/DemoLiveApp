@@ -48,4 +48,16 @@ describe('create-booking validation', () => {
     const mapped = errorsByField(errors);
     expect(mapped['period.end']).toContain('366');
   });
+  it('shows a friendly sentence instead of a raw code when start is not before end', () => {
+    const errors = validateBookingForm({
+      start: '14:00',
+      end: '14:00',
+      schedule: { type: 'SingleDate', periodStart: '2027-01-05', periodEnd: '2027-01-05' },
+      bookIds: [1],
+      books: [{ id: 1, libraryId: 1 }],
+      libraries,
+      fetchedAt: Date.now(),
+    });
+    expect(errorsByField(errors)['time.start']).toBe('The start time must be earlier than the end time.');
+  });
 });
