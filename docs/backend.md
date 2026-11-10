@@ -717,3 +717,100 @@ In the `Testing` environment only, `GET /api/testing/clock` returns
 strings (for example `PT2H`) or a numeric number of seconds. POST requests need
 the standard antiforgery token. Production and other environments return 404;
 the adjustable clock is not registered outside Testing.
+
+## Balance and administration (M17)
+
+All responses are `Cache-Control: no-store`; JSON enum values are strings.
+Pages have the common shape
+`{items,total,skip,take,hasMore,nextSkip}`. `skip` defaults to `0`; `take`
+defaults to `30` and is limited to `1..100`.
+
+### Community balance and refund history
+
+Community users can read only their own balance and ledger:
+
+| Method and route | Result |
+|---|---|
+| `GET /api/balance` | `BalanceDto` with balance, recent charges, refunds in progress, and counts |
+| `GET /api/balance/charges?skip=0&take=30` | Paged `ChargeDto` ledger history |
+| `GET /api/balance/refunds?status=All&order=completesAsc&skip=0&take=30` | Paged `RefundDto` history |
+| `GET /api/balance/refunds/{bookingId}/{yyyy-MM-dd}` | The caller's `RefundDetailDto`; 404 if missing and 403 if owned by another user |
+
+`status` is `All`, `InProgress`, or `Completed`. `order` is `completesAsc`,
+`completesDesc`, or `requestedDesc`. Invalid filters return 400 validation
+problems. Charges include their stable ledger and booking IDs, reference,
+occurrence date, positive display amount, and creation instant; `currentBookingId`
+points to the split child if a charged occurrence was moved. Refund history
+exposes only the caller's own booking references and amounts.
+
+The JSON shapes are:
+
+```ts
+type BalanceDto = {
+  balance: number; currency: string;
+  recentCharges: ChargeDto[]; refundsInProgress: RefundDto[];
+  chargeCount: number; refundInProgressCount: number;
+};
+type ChargeDto = {
+  ledgerId: number; bookingId: number; currentBookingId: number;
+  referenceNumber: string; occurrenceDate: string; amount: number; createdAt: string;
+};
+type RefundDto = {
+  bookingId: number; referenceNumber: string; occurrenceDate: string;
+  amount: number; chargeAmount: number; percent: number; requestedAt: string;
+  completesAt: string; completedAt: string | null; status: "InProgress" | "Completed";
+};
+type RefundDetailDto = Omit<RefundDto, "bookingId" | "referenceNumber" |
+  "occurrenceDate"> & { booking: { id: number; referenceNumber: string } };
+```
+
+`balance` is the sum of all ledger entries, including the initial grant. A charge
+is exposed as a positive amount although its ledger amount is negative. Refund
+amounts are positive. Currency values are USD and amounts are decimal cents
+(maximum two decimal places).
+
+### Administrator finance, rules, books and accounts
+
+Every `/api/admin` route requires the exclusive `Admin` role; Community users
+receive 403. Unsafe requests require the standard antiforgery token.
+
+| Method and route | Result |
+|---|---|
+| `GET /api/admin/finance` | `{totalCharges,totalCompletedRefunds,net}` |
+| `GET /api/admin/finance/transactions?kind=Charge&skip=0&take=30` | Paged `LedgerEntryDto`; optional exact `InitialGrant`, `Charge`, or `RefundCompleted` filter |
+| `GET /api/admin/rules` | Current `RuleSetDto` |
+| `PUT /api/admin/rules` | Creates and returns the next immutable rule version |
+| `GET /api/admin/books?libraryId=1&skip=0&take=30` | Paged catalog/pricing `AdminBookDto` |
+| `PUT /api/admin/books/{id}` | Updates the hourly price and returns `AdminBookDto` |
+| `GET /api/admin/accounts?search=alice&skip=0&take=30` | Paged account list |
+| `PUT /api/admin/accounts/{userId}/role` | Reassigns the exclusive role and returns the account |
+
+`FinanceDto` is
+`{totalCharges:number,totalCompletedRefunds:number,net:number}`; `net` is
+charges minus completed refunds. Initial grants are excluded from all finance
+totals. Transactions are ordered newest first, with descending ledger ID as a
+stable tie-breaker, and include
+`{ledgerId,kind,amount,currency,bookingId,occurrenceDate,createdAt,description}`.
+
+`RuleSetDto` is
+`{version,cancellationDeadlineMinutes,refundMode,refundPercent,refundCompletionHours,currency,createdAt}`.
+The PUT body requires all four policy values:
+`{cancellationDeadlineMinutes,refundMode,refundPercent,refundCompletionHours}`.
+`refundMode` is `NoRefund` or `RefundOnCancellation`. A successful PUT locks the
+current version and creates a new one; existing bookings retain their captured
+rule version and terms.
+
+`AdminBookDto` is
+`{id,title,author,version,libraryId,libraryName,timeZoneId,hourlyPrice,genreIds}`.
+The PUT body is `{hourlyPrice}`; the amount must be nonnegative and have at most
+two decimal places. It is serialized against booking creation using the book
+lock. Existing booking prices remain unchanged; only later bookings use the
+new price.
+
+`AdminAccountDto` is `{id,email,name,role}`. Search matches account name or
+email. The role PUT body is `{role:"Admin"|"Community"}`. Role changes are
+serialized and revoke the target's existing sessions by updating the security
+stamp. An administrator cannot demote the last administrator (400
+`last_admin`); invalid role values return a 400 validation problem. Account
+responses never expose password hashes, security stamps, balances, or booking
+history.

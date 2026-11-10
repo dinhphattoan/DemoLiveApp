@@ -88,6 +88,8 @@ builder.Services.AddScoped<IReferenceNumberRepository, ReferenceNumberRepository
 builder.Services.AddScoped<ReferenceNumberService>();
 builder.Services.AddScoped<SettlementService>();
 builder.Services.AddScoped<SettlementCatchUp>();
+builder.Services.AddScoped<BalanceService>();
+builder.Services.AddScoped<AdminService>();
 builder.Services.AddOptions<SettlementOptions>()
     .BindConfiguration("Settlement")
     .Validate(options => options.IntervalSeconds > 0, "Settlement:IntervalSeconds must be positive.")

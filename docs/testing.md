@@ -476,6 +476,21 @@ $env:ConnectionStrings__TestAdmin = '<PostgreSQL maintenance/admin connection st
 dotnet test tests\LibraryBooking.Api.IntegrationTests -c Release --filter FullyQualifiedName~SettlementConcurrencyTests
 ```
 
+## M17 balance and administrator APIs
+
+`AdminBalanceTests` uses isolated PostgreSQL databases to verify self-scoped
+balance/refund reads, positive charge presentation, finance totals that exclude
+initial grants, transaction paging/filtering, rules version snapshots, pricing
+snapshot preservation, account search, exclusive-role reassignment, session
+revocation, last-admin protection, and the HTTP rules PUT waiting behind a
+booking creator's real PostgreSQL `FOR SHARE` lock.
+
+```powershell
+$env:ConnectionStrings__TestAdmin = '<PostgreSQL maintenance/admin connection string>'
+dotnet test tests\LibraryBooking.Api.IntegrationTests -c Release --filter FullyQualifiedName~AdminBalanceTests
+dotnet build src\LibraryBooking.Api\LibraryBooking.Api.csproj -c Release
+```
+
 Run the focused checks or the complete Release gate:
 
 ```powershell
