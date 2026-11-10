@@ -1,6 +1,18 @@
 {
   "expansion": [
     {
+      "name": "clash-two-tuesdays",
+      "schedule": { "type": "Recurrence", "periodStart": "2026-11-17", "periodEnd": "2026-11-24", "interval": "Weekly", "every": 1, "weekdays": ["Tuesday"] },
+      "rawDates": ["2026-11-17", "2026-11-24"],
+      "generatedDates": ["2026-11-17", "2026-11-24"]
+    },
+    {
+      "name": "clash-last-tuesday",
+      "schedule": { "type": "SingleDate", "periodStart": "2026-11-24", "periodEnd": "2026-11-24" },
+      "rawDates": ["2026-11-24"],
+      "generatedDates": ["2026-11-24"]
+    },
+    {
       "name": "single-date",
       "schedule": { "type": "SingleDate", "periodStart": "2026-11-17", "periodEnd": "2026-11-17" },
       "rawDates": ["2026-11-17"],
@@ -116,6 +128,130 @@
       "schedule": { "type": "Recurrence", "periodStart": "9999-12-30", "periodEnd": "9999-12-31", "interval": "Daily", "every": 1 },
       "rawDates": ["9999-12-30", "9999-12-31"],
       "generatedDates": ["9999-12-30", "9999-12-31"]
+    }
+  ],
+  "filters": [
+    { "name": "touching-times", "kind": "time", "a": { "start": "14:00", "end": "15:00" }, "b": { "start": "15:00", "end": "16:00" }, "overlap": false },
+    { "name": "overlapping-times", "kind": "time", "a": { "start": "14:00", "end": "15:00" }, "b": { "start": "14:30", "end": "15:30" }, "overlap": true },
+    { "name": "contained-time", "kind": "time", "a": { "start": "14:00", "end": "16:00" }, "b": { "start": "14:30", "end": "15:00" }, "overlap": true },
+    { "name": "separate-months", "kind": "period", "a": { "start": "2026-11-01", "end": "2026-11-30" }, "b": { "start": "2026-12-01", "end": "2026-12-31" }, "overlap": false },
+    { "name": "single-date-in-period", "kind": "period", "a": { "start": "2026-11-17", "end": "2026-11-17" }, "b": { "start": "2026-11-01", "end": "2026-11-30" }, "overlap": true },
+    { "name": "inclusive-touching-periods", "kind": "period", "a": { "start": "2026-11-01", "end": "2026-11-17" }, "b": { "start": "2026-11-17", "end": "2026-12-31" }, "overlap": true }
+  ],
+  "clash": [
+    {
+      "name": "tuesday-versus-thursday-filters-are-not-conflicts",
+      "request": { "id": 100, "bookId": 1, "referenceNumber": "REQUEST", "ownerName": "Requester", "status": "Active", "time": { "start": "14:00", "end": "15:00" }, "expansion": "plan-weekly-tuesday-november-december" },
+      "existing": [
+        { "id": 1, "bookId": 1, "referenceNumber": "A", "ownerName": "Visible A", "status": "Active", "time": { "start": "14:00", "end": "15:00" }, "expansion": "plan-weekly-thursday-november-december" }
+      ],
+      "conflicts": []
+    },
+    {
+      "name": "tuesday-versus-monthly-seventeenth",
+      "request": { "id": 100, "bookId": 1, "referenceNumber": "REQUEST", "ownerName": "Requester", "status": "Active", "time": { "start": "14:00", "end": "15:00" }, "expansion": "plan-weekly-tuesday-november-december" },
+      "existing": [
+        { "id": 1, "bookId": 1, "referenceNumber": "A", "ownerName": null, "status": "Active", "time": { "start": "14:00", "end": "15:00" }, "expansion": "plan-monthly-seventeenth" }
+      ],
+      "conflicts": [{ "date": "2026-11-17", "otherBookingId": 1 }]
+    },
+    {
+      "name": "removed-seventeenth-frees-single-date",
+      "request": { "id": 100, "bookId": 1, "referenceNumber": "REQUEST", "ownerName": "Requester", "status": "Active", "time": { "start": "14:00", "end": "15:00" }, "expansion": "single-date" },
+      "existing": [
+        { "id": 1, "bookId": 1, "referenceNumber": "A", "ownerName": "Visible A", "status": "Active", "time": { "start": "14:00", "end": "15:00" }, "expansion": "plan-weekly-tuesday-with-november-17-removed" }
+      ],
+      "conflicts": []
+    },
+    {
+      "name": "touching-appointments-allowed",
+      "request": { "id": 100, "bookId": 1, "referenceNumber": "REQUEST", "ownerName": "Requester", "status": "Active", "time": { "start": "14:00", "end": "15:00" }, "expansion": "single-date" },
+      "existing": [
+        { "id": 1, "bookId": 1, "referenceNumber": "A", "ownerName": "Visible A", "status": "Active", "time": { "start": "15:00", "end": "16:00" }, "expansion": "single-date" }
+      ],
+      "conflicts": []
+    },
+    {
+      "name": "different-book-rows-ignored",
+      "request": { "id": 100, "bookId": 1, "referenceNumber": "REQUEST", "ownerName": "Requester", "status": "Active", "time": { "start": "14:00", "end": "15:00" }, "expansion": "single-date" },
+      "existing": [
+        { "id": 1, "bookId": 2, "referenceNumber": "A", "ownerName": "Visible A", "status": "Active", "time": { "start": "14:00", "end": "15:00" }, "expansion": "single-date" }
+      ],
+      "conflicts": []
+    },
+    {
+      "name": "non-active-bookings-ignored",
+      "request": { "id": 100, "bookId": 1, "referenceNumber": "REQUEST", "ownerName": "Requester", "status": "Active", "time": { "start": "14:00", "end": "15:00" }, "expansion": "single-date" },
+      "existing": [
+        { "id": 1, "bookId": 1, "referenceNumber": "A", "ownerName": "Visible A", "status": "Cancelled", "time": { "start": "14:00", "end": "15:00" }, "expansion": "single-date" },
+        { "id": 2, "bookId": 1, "referenceNumber": "B", "ownerName": "Visible B", "status": "Returned", "time": { "start": "14:00", "end": "15:00" }, "expansion": "single-date" }
+      ],
+      "conflicts": []
+    },
+    {
+      "name": "edited-booking-self-excluded",
+      "excludeId": 1,
+      "request": { "id": 1, "bookId": 1, "referenceNumber": "A", "ownerName": "Requester", "status": "Active", "time": { "start": "14:00", "end": "15:00" }, "expansion": "single-date" },
+      "existing": [
+        { "id": 1, "bookId": 1, "referenceNumber": "A", "ownerName": "Visible A", "status": "Active", "time": { "start": "14:00", "end": "15:00" }, "expansion": "single-date" }
+      ],
+      "conflicts": []
+    },
+    {
+      "name": "all-dates-from-multiple-rows-sorted-by-date-reference",
+      "request": { "id": 100, "bookId": 1, "referenceNumber": "REQUEST", "ownerName": "Requester", "status": "Active", "time": { "start": "14:00", "end": "15:00" }, "expansion": "plan-weekly-tuesday-november-december" },
+      "existing": [
+        { "id": 2, "bookId": 1, "referenceNumber": "B", "ownerName": "Visible B", "status": "Active", "time": { "start": "14:30", "end": "15:30" }, "expansion": "weekly-midweek-bounds-exclude-earlier-tuesday" },
+        { "id": 1, "bookId": 1, "referenceNumber": "A", "ownerName": "Visible A", "status": "Active", "time": { "start": "14:00", "end": "15:00" }, "expansion": "weekly-phase-from-wednesday-period-start" }
+      ],
+      "conflicts": [
+        { "date": "2026-11-24", "otherBookingId": 2 },
+        { "date": "2026-12-01", "otherBookingId": 1 }
+      ]
+    },
+    {
+      "name": "every-conflicting-date-from-one-and-multiple-opponents",
+      "request": { "id": 100, "bookId": 1, "referenceNumber": "REQUEST", "ownerName": "Requester", "status": "Active", "time": { "start": "14:00", "end": "15:00" }, "expansion": "clash-two-tuesdays" },
+      "existing": [
+        { "id": 2, "bookId": 1, "referenceNumber": "B", "ownerName": "Visible B", "status": "Active", "time": { "start": "14:30", "end": "15:30" }, "expansion": "clash-last-tuesday" },
+        { "id": 1, "bookId": 1, "referenceNumber": "A", "ownerName": "Visible A", "status": "Active", "time": { "start": "14:00", "end": "15:00" }, "expansion": "clash-two-tuesdays" }
+      ],
+      "conflicts": [
+        { "date": "2026-11-17", "otherBookingId": 1 },
+        { "date": "2026-11-24", "otherBookingId": 1 },
+        { "date": "2026-11-24", "otherBookingId": 2 }
+      ]
+    },
+    {
+      "name": "fully-removed-existing-rule-is-clash-free",
+      "request": { "id": 100, "bookId": 1, "referenceNumber": "REQUEST", "ownerName": "Requester", "status": "Active", "time": { "start": "14:00", "end": "15:00" }, "expansion": "single-date" },
+      "existing": [
+        { "id": 1, "bookId": 1, "referenceNumber": "A", "ownerName": "Visible A", "status": "Active", "time": { "start": "14:00", "end": "15:00" }, "expansion": "fully-removed-existing-rule" }
+      ],
+      "conflicts": []
+    },
+    {
+      "name": "fully-removed-request-is-valid-empty",
+      "request": { "id": 100, "bookId": 1, "referenceNumber": "REQUEST", "ownerName": "Requester", "status": "Active", "time": { "start": "14:00", "end": "15:00" }, "expansion": "fully-removed-existing-rule" },
+      "existing": [
+        { "id": 1, "bookId": 1, "referenceNumber": "A", "ownerName": "Visible A", "status": "Active", "time": { "start": "14:00", "end": "15:00" }, "expansion": "single-date" }
+      ],
+      "conflicts": []
+    },
+    {
+      "name": "malformed-request-raw-empty-is-validation-not-clash-free",
+      "request": { "id": 100, "bookId": 1, "referenceNumber": "REQUEST", "ownerName": "Requester", "status": "Active", "time": { "start": "14:00", "end": "15:00" }, "expansion": "empty-weekly-expansion-is-invalid-at-validation" },
+      "existing": [],
+      "validationErrors": [{ "field": "schedule", "code": "expands_to_nothing" }]
+    },
+    {
+      "name": "malformed-request-missing-time",
+      "request": { "id": 100, "bookId": 1, "referenceNumber": "REQUEST", "ownerName": "Requester", "status": "Active", "time": { "start": null, "end": null }, "expansion": "single-date" },
+      "existing": [],
+      "validationErrors": [
+        { "field": "time.start", "code": "required" },
+        { "field": "time.end", "code": "required" }
+      ]
     }
   ],
   "workedComparisons": [
