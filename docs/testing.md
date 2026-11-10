@@ -204,3 +204,61 @@ See `backend.md` for exact cookie/proxy settings and the frontend token protocol
 Full Release verification: **240 passed = 162 domain + 6 infrastructure +
 72 integration (36 existing + 36 auth)**, zero skipped. No shared database or
 persistent HTTP helper is used.
+
+## M10 reference seed, catalog and profile acceptance
+
+The **59** `CatalogProfileTests` cases extend the same real-PG17 owned-database
+fixture. Focused command:
+
+```powershell
+# Set ConnectionStrings__TestAdmin through process configuration as above.
+dotnet test tests\LibraryBooking.Api.IntegrationTests -c Release --filter FullyQualifiedName~CatalogProfileTests
+```
+
+Test factories explicitly override both seed flags and demo visibility to false
+by default, so inherited developer demo settings cannot populate earlier tests.
+Demo-enabled cases inject randomly generated policy-compliant passwords into
+in-memory **test process configuration**, never committed credential literals or
+logged settings. No new packages, migrations or shared-database operations are
+needed. Coverage includes:
+
+* Startup seed twice with byte-for-byte unchanged persisted rows, timestamps,
+  password hashes, memberships, grants, events, rules and joins; concurrent
+  reference-only seeds are also idempotent.
+* Exact fresh counts: 3 branches with facilities, 4 libraries in the prescribed
+  zones, 5 branch-library joins, 10 genres, 40 books and 80 book-genre joins;
+  shared titles, varied prices, 4 users with exclusive roles, 4 InitialGrants of
+  USD1000 and rule v1 (1440-minute deadline, 50% RefundOnCancellation, 48 hours).
+  No bookings, refunds or booking-reference sequences are created.
+* Demo/visibility flag matrix, off-by-default no-account/no-catalog behavior,
+  per-setting missing-password startup failures before seed writes, weak-password
+  rollback, collision with an existing registered account without takeover,
+  credential login for both roles and suppression after password/role changes.
+  Reference-only mode creates no fake administrator/rule creator.
+* Authenticated branch facilities, narrowed library unions with per-zone local
+  clock/branch IDs, genre metadata/colors, OR within branch/library/genre groups
+  and AND across groups, distinct IDs/totals across both many-to-many joins,
+  incompatible known selections, literal case-insensitive text filtering.
+* Stable 30+10 paging, totals/hasMore/nextSkip, out-of-range empty pages and an
+  additional 190-book test proving `/books/ids` is not bounded by the 100-row page
+  maximum. Negative/malformed/overflow paging, unknown/nonpositive/blank filter
+  IDs yield existing validation ProblemDetails.
+* Profile GET/PUT, favorites deduplication/replacement/clearing, nullable branch,
+  fresh-context persistence and timestamp updates; immutable email/identity,
+  security stamps/hash, roles, grant and created timestamp remain unchanged.
+  Unknown read-only/ownership body fields are rejected.
+* Atomic invalid-reference/DOB/name rejection and a real PostgreSQL trigger
+  failure rolling back profile/favorite changes; the trigger/function are
+  removed in `finally`. Birthday UTC-midnight, leap-day and age-zero boundaries
+  are deterministic through a **factory-local** FakeClock; stored and computed
+  ages agree on save, and GET computes age without requiring a write.
+* Every reference/profile route requires authentication; anonymous PUT returns
+  401, missing CSRF returns `csrf_invalid`, role probes retain 403 and both roles
+  can edit only their own profile. A query owner ID cannot redirect an update.
+
+Full Release verification after M10: **299 passed = 162 domain + 6 infrastructure
++ 131 integration (all 72 previous + 59 M10)**; zero failed/skipped. Build: zero
+warnings/errors. The fixture/factories/contexts are disposed and the exact owned
+`lb_test_<guid>` database is dropped at completion; no long-lived server, scratch
+files or shared-database changes. See `backend.md` for exact seed settings,
+credential guards, route DTOs, repeated query keys and CSRF protocol.

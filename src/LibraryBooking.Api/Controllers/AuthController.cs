@@ -1,7 +1,7 @@
 using LibraryBooking.Api.Contracts;
 using LibraryBooking.Api.Infrastructure;
-using LibraryBooking.Domain.Contracts;
 using LibraryBooking.Infrastructure.Entities;
+using LibraryBooking.Infrastructure.Identity;
 using LibraryBooking.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authorization;
@@ -18,7 +18,8 @@ namespace LibraryBooking.Api.Controllers;
 [Route("api/auth")]
 public sealed class AuthController(
     AppDbContext db, UserManager<ApplicationUser> users, SignInManager<ApplicationUser> signIn,
-    IClock clock, ICurrentUser currentUser) : ControllerBase
+    IClock clock, ICurrentUser currentUser, AccountProvisioner provisioner,
+    DemoConfiguration demo) : ControllerBase
 {
     private static readonly ApplicationUser DummyUser = new() { Name = "" };
     private static readonly string DummyHash = new PasswordHasher<ApplicationUser>()
@@ -38,6 +39,8 @@ public sealed class AuthController(
     {
         if (request.DateOfBirth > clock.GetCurrentInstant().InUtc().Date)
             ModelState.AddModelError("dateOfBirth", "future_date");
+        if (request.DateOfBirth is { Year: < 1 or > 9999 })
+            ModelState.AddModelError("dateOfBirth", "out_of_range");
         if (request.BranchId is { } branch &&
             !await db.Branches.AnyAsync(item => item.Id == branch, cancellationToken))
             ModelState.AddModelError("branchId", "not_found");
@@ -56,21 +59,9 @@ public sealed class AuthController(
         try
         {
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-            var created = await users.CreateAsync(user, request.Password);
+            var created = await provisioner.CreateInTransactionAsync(user, request.Password,
+                ApplicationRoles.Community, favorites, NewEvent(LoginEventKind.Registered), cancellationToken);
             if (!created.Succeeded) return IdentityValidation(created);
-            var membership = await users.AddToRoleAsync(user, ApplicationRoles.Community);
-            if (!membership.Succeeded) return IdentityValidation(membership);
-            db.UserFavoriteGenres.AddRange(favorites.Select(id => new UserFavoriteGenre
-            {
-                UserId = user.Id, GenreTagId = id
-            }));
-            db.LedgerEntries.Add(new LedgerEntry
-            {
-                UserId = user.Id, Kind = LedgerKind.InitialGrant, Amount = 1000m, Currency = "USD",
-                CreatedAt = now, Description = "Initial account grant"
-            });
-            RecordEvent(user.Id, LoginEventKind.Registered);
-            await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException
@@ -130,10 +121,20 @@ public sealed class AuthController(
 
     [HttpGet("demo-accounts")]
     [AllowAnonymous]
-    public IActionResult DemoAccounts()
+    public async Task<IActionResult> DemoAccounts()
     {
         Response.Headers.CacheControl = "no-store";
-        return Ok(Array.Empty<object>());
+        if (!demo.ShowCredentials) return Ok(Array.Empty<object>());
+        var entries = new List<object>();
+        foreach (var account in demo.Accounts())
+        {
+            var user = await users.FindByNameAsync(account.UserName);
+            if (user is not null && user.Email == account.Email &&
+                (await users.GetRolesAsync(user)).SequenceEqual([account.Role]) &&
+                await users.CheckPasswordAsync(user, account.Password))
+                entries.Add(new { account.Email, account.Password, account.Role });
+        }
+        return Ok(entries);
     }
 
     private async Task<MeDto> Me(ApplicationUser user) =>
@@ -141,13 +142,20 @@ public sealed class AuthController(
 
     private void RecordEvent(Guid? userId, LoginEventKind kind)
     {
+        var entry = NewEvent(kind);
+        entry.UserId = userId;
+        db.UserLoginEvents.Add(entry);
+    }
+
+    private UserLoginEvent NewEvent(LoginEventKind kind)
+    {
         var userAgent = Request.Headers.UserAgent.ToString();
-        db.UserLoginEvents.Add(new UserLoginEvent
+        return new UserLoginEvent
         {
-            UserId = userId, Event = kind, OccurredAt = clock.GetCurrentInstant(),
+            Event = kind, OccurredAt = clock.GetCurrentInstant(),
             Ip = HttpContext.Connection.RemoteIpAddress?.ToString(),
             UserAgent = userAgent.Length == 0 ? null : userAgent[..Math.Min(userAgent.Length, 512)]
-        });
+        };
     }
 
     private IActionResult IdentityValidation(IdentityResult result)

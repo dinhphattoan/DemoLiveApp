@@ -15,15 +15,18 @@ namespace LibraryBooking.Api.IntegrationTests;
 
 public sealed class ApiFactory(
     string connectionString, bool migrate = false, bool probes = true, bool seedRoles = true,
-    string sameSite = "Lax", string secure = "Always", bool showDemo = false) : WebApplicationFactory<Program>
+    string sameSite = "Lax", string secure = "Always", bool showDemo = false,
+    bool seedReference = false, bool seedDemo = false,
+    IReadOnlyDictionary<string, string?>? demoPasswords = null) : WebApplicationFactory<Program>
 {
     public FakeClock Clock { get; } = new(Instant.FromUtc(2026, 11, 10, 12, 0));
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
-        builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
-            new Dictionary<string, string?>
+        builder.ConfigureAppConfiguration((_, configuration) =>
+        {
+            var settings = new Dictionary<string, string?>
             {
                 ["ConnectionStrings:Default"] = connectionString,
                 ["Database:MigrateOnStartup"] = migrate.ToString(),
@@ -33,8 +36,18 @@ public sealed class ApiFactory(
                 ["Auth:CookieSameSite"] = sameSite,
                 ["Auth:CookieSecure"] = secure,
                 ["Demo:ShowCredentials"] = showDemo.ToString(),
+                ["Seed:Reference"] = seedReference.ToString(),
+                ["Seed:Demo"] = seedDemo.ToString(),
+                ["Demo:Passwords:admin"] = null,
+                ["Demo:Passwords:alice"] = null,
+                ["Demo:Passwords:bob"] = null,
+                ["Demo:Passwords:carol"] = null,
                 ["Logging:LogLevel:Default"] = "Critical"
-            }));
+            };
+            foreach (var (name, value) in demoPasswords ?? new Dictionary<string, string?>())
+                settings[$"Demo:Passwords:{name}"] = value;
+            configuration.AddInMemoryCollection(settings);
+        });
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<IClock>();

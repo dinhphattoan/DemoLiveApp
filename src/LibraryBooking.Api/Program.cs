@@ -3,6 +3,8 @@ using LibraryBooking.Api.Infrastructure;
 using LibraryBooking.Infrastructure.Entities;
 using LibraryBooking.Infrastructure.Persistence;
 using LibraryBooking.Infrastructure.Repositories;
+using LibraryBooking.Infrastructure.Identity;
+using LibraryBooking.Infrastructure.Seeding;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -39,6 +41,11 @@ builder.Services.AddAuthorization(options => options.FallbackPolicy =
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 builder.Services.AddHostedService<RoleSeeder>();
+builder.Services.AddSingleton<DemoConfiguration>();
+builder.Services.AddScoped<AccountProvisioner>();
+builder.Services.AddScoped<ReferenceDataSeeder>();
+builder.Services.AddScoped<DemoUserSeeder>();
+builder.Services.AddHostedService<DataSeedHostedService>();
 builder.Services.AddAntiforgery();
 builder.Services.AddOptions<AntiforgeryOptions>().Configure<IOptions<AuthOptions>>((options, auth) =>
 {

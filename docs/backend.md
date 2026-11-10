@@ -220,7 +220,7 @@ challenge when anonymous. Production contains no role/admin test probes.
 | `POST /api/auth/login` | `{email,password}`; returns 200 `MeDto` and signs in, or generic 401 `invalid_credentials`. |
 | `POST /api/auth/logout` | Authenticated, no body; returns 204, deletes the browser cookie and revokes **all sessions for this user**, including copied cookies. |
 | `GET /api/auth/me` | Authenticated: 200 `{id,email,name,roles[]}`. |
-| `GET /api/auth/demo-accounts` | Anonymous, non-cacheable; `[]` in M9 because no demo credentials/accounts exist yet. M10 owns demo configuration/seeding; setting `Demo__ShowCredentials` alone cannot manufacture credentials. |
+| `GET /api/auth/demo-accounts` | Anonymous, non-cacheable; `[{email,password,role}]` only when both `Seed__Demo` and `Demo__ShowCredentials` are true, otherwise `[]`. Only configured demo entries whose stored email/password/exclusive role still match are returned. |
 
 Registration uses standard Identity email/username normalization, unique email
 validation and its default password policy (minimum 6 characters and digit,
@@ -322,3 +322,127 @@ For cross-origin clients configure the exact frontend origin, never `*`;
 CORS permits credentials, all methods and the antiforgery header. OPTIONS
 preflights are handled before authentication/antiforgery checks. A permitted
 origin does not bypass token verification.
+
+## M10 opt-in catalog and demo initialization
+
+Defaults are `Seed:Reference=false`, `Seed:Demo=false` and
+`Demo:ShowCredentials=false`. Role initialization remains unconditional. Startup
+applies migrations only with `Database:MigrateOnStartup=true`, then initializes
+roles, reference data and demo accounts, in that order. No booking, charge,
+refund or booking-reference rows are seeded in M10.
+
+| Process setting | Meaning |
+|---|---|
+| `Seed__Reference=true` | Idempotently insert the reference catalog. No account is created. |
+| `Seed__Demo=true` | Idempotently create the four accounts, grants and global rule v1. Independent of the catalog flag. |
+| `Demo__Passwords__admin` | Required runtime password for `admin` / `admin@demo.local`, exclusive `Admin`. |
+| `Demo__Passwords__alice` | Required runtime password for `alice` / `alice@demo.local`, exclusive `Community`. |
+| `Demo__Passwords__bob` | Required runtime password for `bob` / `bob@demo.local`, exclusive `Community`. |
+| `Demo__Passwords__carol` | Required runtime password for `carol` / `carol@demo.local`, exclusive `Community`. |
+| `Demo__ShowCredentials=true` | Explicitly publish those enabled demo credentials on the anonymous login-page endpoint. Leave off outside an intentional demo. |
+
+Supply passwords through process configuration, not files checked into source
+control, command output or logs. There are **no fallback passwords**. The four
+names/email addresses above are this milestone's explicit convention (the plan
+names the users but does not prescribe their email domains). Enabling demo
+seeding requires all four nonblank passwords; missing configuration fails startup
+with the missing **setting name only**, before catalog/demo writes. Identity's
+password policy applies, and rejected passwords are never included in errors.
+`Demo:ShowCredentials` alone does not seed users or reveal credentials.
+The demo endpoint is `no-store`; changed passwords/roles are not advertised.
+Do not enable request/response-body or sensitive EF logging in demo mode.
+
+Fresh catalog counts: **3 branches**, each with JSONB facilities; **4 libraries**
+(two `Asia/Ho_Chi_Minh`, one `America/New_York`, one `Europe/London`);
+**5 branch-library joins**, including Saigon Central in Central and Riverside;
+**10 genres**, unique codes 1001–1010 and integer RGB colors; **40 book rows**
+with **80 book-genre joins**, including Shared Horizons in all four libraries.
+Demo USD hourly prices range from zero to 13.75. Same titles in different
+libraries retain distinct book IDs.
+
+Demo account initialization creates exactly **4 users, 4 exclusive memberships,
+4 USD +1000 InitialGrants and 4 Registered events**. The shared
+`AccountProvisioner` is also used by public registration: Identity creation,
+membership, deduplicated favorites, grant and event belong to the caller's
+transaction. Sign-in remains after public registration's commit.
+Demo seeding is one transaction and never resets an existing account's password,
+role, profile or grant. A conflicting existing account fails safely. Reruns check
+the configured accounts rather than awarding new grants.
+
+Global rule **v1** is created with the demo admin as its required creator FK:
+**1440 minutes** cancellation deadline, `RefundOnCancellation`, **50%** refund,
+**48 hours** completion, current=true. Thus reference-only initialization does
+not invent an administrator or a rule with a fake creator. Enable both seed flags
+for the complete M10 demo. Existing rule versions/terms are never overwritten.
+Each seeder uses a transaction-scoped PostgreSQL advisory lock for concurrent
+startup idempotency; catalog reruns insert missing seed rows/joins but leave
+existing catalog values and non-seed data alone.
+
+## M10 reference/catalog protocol
+
+All endpoints below require either authenticated role. They expose no account
+emails, profiles or Identity data. GETs do not require a CSRF token.
+
+| Endpoint | JSON response |
+|---|---|
+| `GET /api/branches` | `[{id,name,facilities:string[],libraryIds:int[]}]` |
+| `GET /api/libraries?branchIds=1&branchIds=2` | `[{id,name,timeZoneId,nowLocal,branchIds:int[]}]`; `nowLocal` is a NodaTime ISO local date-time in that library's zone, derived from DI `IClock`. |
+| `GET /api/genres` | `GenreDto[]`: `{id,name,category,code,color}`; color is a 24-bit RGB integer. |
+| `GET /api/books?branchIds=1&libraryIds=1&genreIds=2&q=horizons&skip=0&take=30` | `Page<BookDto>` described below. |
+| `GET /api/books/ids?branchIds=1&libraryIds=1&genreIds=2&q=horizons` | Ascending distinct `int[]` of **all** matches, without paging/selection/total-book caps. |
+
+`BookDto` is
+`{id,title,author,version,libraryId,libraryName,timeZoneId,hourlyPrice,genreIds,genres:GenreDto[]}`.
+Prices are decimal demo USD; no M11 price/rule snapshot preview is implemented.
+`Page<T>` is `{items:T[],total,skip,take,hasMore,nextSkip}`. The default page is 30;
+`skip>=0`, `1<=take<=100`. This bounds a **page**, not the matching collection.
+`total` counts all matches before paging, `hasMore` compares the actual returned
+count with total and `nextSkip` is null when exhausted. A skip beyond total returns
+an empty page. Books, IDs, options and nested genre/branch/library ID lists have
+stable ascending ID ordering.
+
+Use **repeated query keys**, not comma-separated lists, for multiple selections.
+Omitted lists mean no filter; duplicates are coalesced semantically. Blank,
+malformed, nonpositive and unknown IDs are 400 ProblemDetails with
+`code=validation` and field-keyed `errors`; unknown IDs use `not_found`,
+nonpositive IDs and invalid paging ranges use `out_of_range`. Invalid numeric
+binding/overflow also uses the existing validation ProblemDetails protocol.
+Valid but incompatible branch/library selections return no matches, not an error.
+`q` is trimmed, case-insensitive literal **substring** search of title or author;
+blank means no text filter (`%`/`_` are not wildcard operators).
+
+Filters are **OR within** branch/library/genre groups and **AND between** groups
+and text search. Selected branches narrow libraries by union. Book queries use
+existence subqueries, so libraries shared by two branches and books with multiple
+matching genres do not duplicate book IDs or inflate totals. No branch or library
+filter means all eligible libraries/books.
+
+## M10 self-service profile
+
+`GET /api/profile` returns
+`{name,email,age,dateOfBirth,bio,branchId,favoriteGenreIds,favoriteGenres:GenreDto[],createdAt,updatedAt}`.
+`PUT /api/profile` accepts **only**
+`{name,dateOfBirth,bio?,branchId?,favoriteGenreIds?:int[]}` and returns the same
+profile after a successful 200 save. Name and DOB are required. DOB uses ISO
+`yyyy-MM-dd`, years 1–9999, cannot be future; age is computed as NodaTime complete
+years against **UTC today from IClock**, not a client/local calendar. GET derives
+age even when a birthday has passed since the last write; saves also update the
+stored derived age. NodaTime's leap-day anniversary convention applies.
+
+Email, age, created/updated dates, user ID, username, roles, funds and all security
+fields are not accepted as editable fields; unmapped body fields return 400
+`validation`, not silent mass assignment. The target user comes exclusively from
+validated `ICurrentUser`/Identity, never a body/query/route owner ID. There is no
+other-user profile endpoint or role-based profile escalation. Both roles may edit
+their own profile; this does not change their booking/admin authorization.
+
+Branch and favorite genre references must exist; invalid references return field
+errors with `not_found`. Validation, editable-field updates, favorite-join
+removal/addition and `updatedAt=IClock` are transactional. Duplicate favorites
+are coalesced; replacing/removing all favorites and clearing a nullable branch
+are supported. Immutable account fields and `createdAt` are preserved.
+Profile responses are `no-store`. PUT requires the same credentialed cookie plus
+fresh `X-CSRF-TOKEN` protocol as auth POSTs (set `method:"PUT"` in the example
+client). Anonymous requests return 401 before CSRF, invalid/missing tokens return
+400 `csrf_invalid`; role-protected endpoints elsewhere retain 403
+`forbidden_role`. Neither price preview nor any booking/M11 commands ship here.
