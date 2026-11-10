@@ -6,8 +6,9 @@
 Npgsql model, extended Guid-keyed ASP.NET Core Identity user, and the CLI-generated
 `Initial` migration. M8 adds the controller-based `LibraryBooking.Api` host and
 repositories. M9 adds Identity authentication, exclusive roles and registration
-grants. Catalog/demo seed data, profiles, booking commands and settlement remain
-later milestones; there are no booking or manual-return endpoints.
+grants. M10 adds catalog/demo seed data and profiles. M11 adds booking preview,
+creation and active-rule endpoints; later milestones add booking queries, edits
+and settlement. There is no manual-return endpoint.
 
 ### Configuration and migrations
 
@@ -170,11 +171,79 @@ allocator overflow → 409 `sequence_exhausted`; unexpected errors → 500
 * The current rule row is locked `FOR SHARE`, allowing concurrent creators but
   blocking a rules version switch. A version switch while waiting is handled with
   a fresh statement snapshot. Its returned tracked state is refreshed; no current
-  row returns null. Future services compare the locked terms with preview
-  snapshots and call the existing Domain validators/clash checker.
-* Creation lock order is book IDs ascending → current rule → reference dates
-  ascending. Edit order is book → booking → reference dates. Later services own
-  the clash check and all-or-nothing transaction; they are not implemented in M8.
+  row returns null. M11 compares locked prices/rules to the preview's accepted
+  values and snapshots only the locked values.
+* Creation lock order is book IDs ascending → current rule → Active-booking reads
+  → reference dates ascending. Edit order is book → booking → reference dates.
+  M11 applies the existing Domain temporal, expansion, pricing and clash engines;
+  it does not add a database exclusion constraint.
+
+## Booking preview and create (M11)
+
+All booking routes require the authenticated `Community` role. Admins are
+read-only and receive 403. Mutations use the existing antiforgery header
+`X-CSRF-TOKEN`.
+
+`POST /api/bookings/preview` takes the create request below and is advisory,
+unlocked, and non-persistent. Its 200 response is
+`{terms,books,insideDeadline}`. Each preview book includes its ID/title,
+server library ID/name/IANA zone, hourly and rounded occurrence prices, raw
+expanded date count, first at most 10 dates, and first cancellation deadline.
+`insideDeadline` lists every violating `{bookId,bookTitle,date,startTime,endTime,
+deadlineUtc}` from the current rule set.
+
+`POST /api/bookings` accepts:
+
+```json
+{
+  "bookIds": [1, 2],
+  "startTime": "14:00:00",
+  "endTime": "15:00:00",
+  "schedule": {
+    "type": "SingleDate",
+    "periodStart": "2026-11-12",
+    "periodEnd": "2026-11-12"
+  },
+  "remark": "optional",
+  "acceptedRuleSetVersion": 1,
+  "acceptedPrices": { "1": 10.00, "2": 12.50 },
+  "acceptedTerms": true
+}
+```
+
+`bookIds` must contain at least one positive ID; duplicates are deduplicated and
+there is no count cap. A schedule period may span at most 366 inclusive dates.
+The response is 201 `{bookings:[CreatedBookingDto]}`. Each row includes the
+reference, book/library snapshots, owner-zone ID, times/schedule, empty
+`removedDates`, `Active` status, snapshotted hourly price/currency/rule terms,
+rounded occurrence price and creation instant. `acceptedTerms` is required;
+client-supplied snapshot fields are ignored. Price and global rule terms are
+reloaded after the sorted book locks and current-rule `FOR SHARE` lock. A
+mismatch returns 409 `terms_changed` with `current:{terms,books}` and persists
+nothing.
+
+Creation rejects malformed/empty expansions and owner-zone past occurrences
+with 400 `validation`, `errors` keyed by field. It rejects every occurrence at
+or inside the cancellation deadline, including equality, with 400
+`inside_cancellation_deadline`, `errors.dates`, and a `dates` array containing
+all offending book/date/time/deadline values. No charge is created at booking
+time. `acceptedTerms:false` returns 400 `terms_not_accepted`; missing books
+return 404 `not_found`. It checks every requested Active-booking clash with the Domain
+`ClashChecker`; 409 `clash` is `{code:"clash",saved:false,conflicts:[...]}` and
+includes all dates and the conflicting reference/name. No references or booking
+rows are consumed on validation or clash failure.
+
+The create transaction locks distinct book IDs in ascending batches, reloads
+terms under lock, queries only Active rows for requested books, allocates the
+daily `BK{owner-local-YYYYMMDD}{counter:00001}` reference blocks in ascending
+owner-local date order, then inserts all bookings and commits. All references
+and rows roll back together on any failure. The owner's library IANA zone—not
+the UTC date, occurrence date or viewer zone—determines each reference date.
+`GET /api/bookings/active-rules?bookIds=...` and
+`POST /api/bookings/active-rules/query` support advisory pre-checks for
+authenticated Community users. They return only Active rules for requested
+books, including removed dates, effective instant and unresolved future frozen
+occurrences; they do not return ledger rows or private outcome data.
 
 ### Transactional reference allocation and split handoff
 

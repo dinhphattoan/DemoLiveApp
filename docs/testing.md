@@ -262,3 +262,32 @@ warnings/errors. The fixture/factories/contexts are disposed and the exact owned
 `lb_test_<guid>` database is dropped at completion; no long-lived server, scratch
 files or shared-database changes. See `backend.md` for exact seed settings,
 credential guards, route DTOs, repeated query keys and CSRF protocol.
+
+## M11 booking preview and create
+
+The 15 real-PostgreSQL `BookingCreateTests` exercise preview/create, single and
+recurring saves, server-owned snapshots and no immediate charge, owner-zone
+reference dates, same-title books in different libraries, full conflict-date
+reporting, multi-book atomic rejection and duplicate-ID normalization, removed
+dates, half-open touching appointments, weekly/monthly recurrence matching,
+past/deadline/invalid-schedule errors, both price and rule `terms_changed`
+responses, required agreement, Community-only access, advisory Active-rule
+visibility, rollback after a post-allocation insert failure, and a 1,000-book
+request. They use the fixture's isolated `lb_test_<guid>` database; no shared
+database is reset or removed.
+
+Run the focused cases with a local PostgreSQL maintenance connection supplied
+only in the current process environment:
+
+```powershell
+$env:ConnectionStrings__TestAdmin = '<isolated PostgreSQL maintenance connection string>'
+try {
+    dotnet test tests\LibraryBooking.Api.IntegrationTests -c Release --filter FullyQualifiedName~BookingCreateTests
+} finally {
+    Remove-Item Env:\ConnectionStrings__TestAdmin -ErrorAction SilentlyContinue
+}
+```
+
+M12 concurrency stress cases remain intentionally separate. M11 Release
+verification: **314 passed = 162 domain + 6 infrastructure + 146 integration**,
+zero skipped; solution build has zero warnings/errors.

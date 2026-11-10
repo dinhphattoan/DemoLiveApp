@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using LibraryBooking.Api.Infrastructure;
+using LibraryBooking.Api.Services;
 using LibraryBooking.Infrastructure.Entities;
 using LibraryBooking.Infrastructure.Persistence;
 using LibraryBooking.Infrastructure.Repositories;
@@ -67,12 +68,15 @@ builder.Services.AddOptions<BookingPersistenceOptions>()
     .BindConfiguration("Booking")
     .Validate(options => options.LockTimeoutMs > 0, "Booking:LockTimeoutMs must be positive.")
     .Validate(options => options.LockBatchSize > 0, "Booking:LockBatchSize must be positive.")
+    .Validate(options => options.MaxPeriodDays > 0, "Booking:MaxPeriodDays must be positive.")
     .ValidateOnStart();
 builder.Services.AddScoped(typeof(IRepository<>), typeof(Repository<>));
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 builder.Services.AddScoped<IBookLockRepository, BookLockRepository>();
 builder.Services.AddScoped<IRuleSetLockRepository, RuleSetLockRepository>();
 builder.Services.AddScoped<IReferenceNumberRepository, ReferenceNumberRepository>();
+builder.Services.AddScoped<ReferenceNumberService>();
+builder.Services.AddScoped<BookingCommandService>();
 builder.Services.AddControllers(options => options.Filters.Add<AntiforgeryFilter>())
     .ConfigureApiBehaviorOptions(options => options.InvalidModelStateResponseFactory = context =>
     {
