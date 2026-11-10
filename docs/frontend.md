@@ -28,3 +28,19 @@ The application theme and global styles are in `src/theme` and `src/styles.css`.
 `npm run build` performs strict TypeScript checking followed by the Vite
 production build; `npm run lint` and `npm run test -- --run` run lint and
 one-shot Vitest checks.
+
+## Routes and access
+
+- `/login` and `/register` are anonymous-only; sign-in, registration and
+  sign-out refresh the identity-bound antiforgery token.
+- `/roster`, `/history`, `/profile` and `/roster/bookings/:bookingId` require
+  authentication. Deep links are returned to after sign-in.
+- `/roster/new` and `/balance` are Community-only.
+- `/admin/finance`, `/admin/rules` and `/admin/accounts` are Admin-only.
+- `/` redirects to `/roster`; unknown paths show a not-found page.
+
+The app shell exposes Roster, History, Balance, Profile and the Admin menu as
+appropriate for the signed-in role. Its single Create Booking action is at the
+top-left and only appears for Community accounts. `/auth/me` restores the
+session; only a 401 is treated as signed out, while API failures remain visible
+and retryable.
