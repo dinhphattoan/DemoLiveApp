@@ -78,11 +78,13 @@ export function LoginPage() {
     return () => controller.abort();
   }, []);
 
-  if (auth.status === 'authenticated') return <Navigate to="/roster" replace />;
-  const errors = fieldErrors(error);
   const nextPath = typeof location.state === 'object' && location.state !== null && 'from' in location.state
     ? String((location.state as { from: string }).from)
     : '/roster';
+  if (auth.status === 'authenticated') {
+    return <Navigate to={hasRole(auth.user, 'Admin') ? '/admin/finance' : nextPath} replace />;
+  }
+  const errors = fieldErrors(error);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -183,7 +185,9 @@ export function RegisterPage() {
   const [dateOfBirth, setDateOfBirth] = useState('');
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
-  if (auth.status === 'authenticated') return <Navigate to="/roster" replace />;
+  if (auth.status === 'authenticated') {
+    return <Navigate to={hasRole(auth.user, 'Admin') ? '/admin/finance' : '/roster'} replace />;
+  }
   const errors = fieldErrors(error);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
