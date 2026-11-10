@@ -15,7 +15,7 @@ namespace LibraryBooking.Api.IntegrationTests;
 public sealed class ApiFactory(
     string connectionString, bool migrate = false, bool probes = true, bool seedRoles = true,
     string sameSite = "Lax", string secure = "Always", bool showDemo = false,
-    bool seedReference = false, bool seedDemo = false,
+    bool seedReference = false, bool seedDemo = false, bool seedBookings = false,
     IReadOnlyDictionary<string, string?>? demoPasswords = null, string environment = "Testing") : WebApplicationFactory<Program>
 {
     public AdjustableClock Clock { get; } = new(Instant.FromUtc(2026, 11, 10, 12, 0));
@@ -37,6 +37,7 @@ public sealed class ApiFactory(
                 ["Demo:ShowCredentials"] = showDemo.ToString(),
                 ["Seed:Reference"] = seedReference.ToString(),
                 ["Seed:Demo"] = seedDemo.ToString(),
+                ["Seed:Bookings"] = seedBookings.ToString(),
                 ["Demo:Passwords:admin"] = null,
                 ["Demo:Passwords:alice"] = null,
                 ["Demo:Passwords:bob"] = null,

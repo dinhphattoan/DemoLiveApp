@@ -814,3 +814,40 @@ stamp. An administrator cannot demote the last administrator (400
 `last_admin`); invalid role values return a 400 validation problem. Account
 responses never expose password hashes, security stamps, balances, or booking
 history.
+
+## Deterministic demo booking lifecycle (M18)
+
+Booking seeding is a separate opt-in from reference and account seeding:
+
+```text
+Seed__Reference=true
+Seed__Demo=true
+Seed__Bookings=true
+Demo__Passwords__admin=<runtime secret>
+Demo__Passwords__alice=<runtime secret>
+Demo__Passwords__bob=<runtime secret>
+Demo__Passwords__carol=<runtime secret>
+```
+
+`Seed:Bookings=true` requires both `Seed:Reference=true` and `Seed:Demo=true`
+and all four configured passwords. The booking flag defaults to false. The
+seeder takes a PostgreSQL advisory lock and does nothing if the database already
+contains any booking. It never resets credentials or changes the application
+clock; the simulated lifecycle uses a separate `SeedClock`, initialized to UTC
+midnight of real-now minus 28 days, and all bookings are created through the
+normal booking command service.
+
+The fixture exercises singles, daily/weekly/monthly recurrence, Alice and Bob
+in multiple library time zones, a recurrence with a removed date, the same
+title in separate libraries, a completed and an in-progress late-cancellation
+refund, and an N2 split whose next occurrence is charged. Settlement advances
+through the lifecycle and performs automatic returns. Split and charge
+references use the normal sorted per-owner-date allocator. Do not enable this
+flag on an existing user database if demo bookings are not wanted.
+
+For Testing only, `GET /api/testing/clock` returns `{now:Instant}`.
+`POST /api/testing/clock` accepts exactly one of `{now:Instant}` or
+`{advance:Duration}`; advance can be an ISO-8601 duration such as `PT2H` or a
+number of seconds. POST requires the antiforgery token in `X-CSRF-TOKEN`.
+Production returns 404, and the Testing clock cannot affect the isolated seed
+clock used during startup.

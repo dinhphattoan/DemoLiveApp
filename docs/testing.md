@@ -491,6 +491,30 @@ dotnet test tests\LibraryBooking.Api.IntegrationTests -c Release --filter FullyQ
 dotnet build src\LibraryBooking.Api\LibraryBooking.Api.csproj -c Release
 ```
 
+## M18 deterministic demo booking seed
+
+`DemoBookingSeedTests` verifies the explicit `Seed:Bookings` opt-in, the
+settled lifecycle (including one completed and one in-progress refund, N2 split,
+and automatic return), ledger/outcome and reference-sequence invariants,
+clash-free active schedules, and idempotent reruns. This uses only the fixture's
+generated `lb_test_<guid>` database.
+
+```powershell
+$env:ConnectionStrings__TestAdmin = '<PostgreSQL maintenance/admin connection string>'
+dotnet test tests\LibraryBooking.Api.IntegrationTests -c Release --filter FullyQualifiedName~DemoBookingSeedTests
+```
+
+M18 local demo startup requires `Seed__Reference=true`, `Seed__Demo=true`, and
+`Seed__Bookings=true`, plus all four runtime `Demo__Passwords__{admin,alice,bob,carol}`
+values. The booking flag is independent and defaults to false. Never commit or
+log these passwords.
+
+The Testing clock is `GET/POST /api/testing/clock`, Testing environment only.
+GET returns `{now:Instant}`. POST accepts exactly one of `{now:Instant}` or
+`{advance:Duration}` (ISO-8601, e.g. `PT2H`, or numeric seconds) and requires
+`X-CSRF-TOKEN`. Production returns 404; the M18 seed's local clock never mutates
+the application or Testing clock.
+
 Run the focused checks or the complete Release gate:
 
 ```powershell

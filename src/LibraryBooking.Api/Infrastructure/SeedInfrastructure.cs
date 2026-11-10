@@ -1,4 +1,5 @@
 using LibraryBooking.Infrastructure.Seeding;
+using LibraryBooking.Api.Infrastructure.Seeding;
 
 namespace LibraryBooking.Api.Infrastructure;
 
@@ -27,12 +28,19 @@ public sealed class DataSeedHostedService(IServiceScopeFactory scopes, IConfigur
     {
         await using var scope = scopes.CreateAsyncScope();
         var demo = scope.ServiceProvider.GetRequiredService<DemoConfiguration>();
+        var seedBookings = configuration.GetValue<bool>("Seed:Bookings");
+        if (seedBookings &&
+            (!demo.Enabled || !configuration.GetValue<bool>("Seed:Reference")))
+            throw new InvalidOperationException(
+                "Seed:Bookings requires both Seed:Reference=true and Seed:Demo=true.");
         // Validate the complete enabled credential configuration before writing any seed data.
         var accounts = demo.Accounts();
         if (configuration.GetValue<bool>("Seed:Reference"))
             await scope.ServiceProvider.GetRequiredService<ReferenceDataSeeder>().SeedAsync(cancellationToken);
         if (demo.Enabled)
             await scope.ServiceProvider.GetRequiredService<DemoUserSeeder>().SeedAsync(accounts, cancellationToken);
+        if (seedBookings)
+            await scope.ServiceProvider.GetRequiredService<DemoBookingSeeder>().SeedAsync(cancellationToken);
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;

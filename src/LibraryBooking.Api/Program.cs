@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using LibraryBooking.Api.Infrastructure;
+using LibraryBooking.Api.Infrastructure.Seeding;
 using LibraryBooking.Api.Services;
 using LibraryBooking.Api.Hosted;
 using LibraryBooking.Infrastructure.Entities;
@@ -47,6 +48,7 @@ builder.Services.AddSingleton<DemoConfiguration>();
 builder.Services.AddScoped<AccountProvisioner>();
 builder.Services.AddScoped<ReferenceDataSeeder>();
 builder.Services.AddScoped<DemoUserSeeder>();
+builder.Services.AddScoped<DemoBookingSeeder>();
 builder.Services.AddHostedService<DataSeedHostedService>();
 builder.Services.AddAntiforgery();
 builder.Services.AddOptions<AntiforgeryOptions>().Configure<IOptions<AuthOptions>>((options, auth) =>
