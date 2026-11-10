@@ -1,2 +1,8 @@
 <Solution>
+  <Folder Name="/src/">
+    <Project Path="src/LibraryBooking.Domain/LibraryBooking.Domain.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/LibraryBooking.Domain.Tests/LibraryBooking.Domain.Tests.csproj" />
+  </Folder>
 </Solution>
