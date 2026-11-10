@@ -93,3 +93,13 @@ refund detail endpoint. Refund lists support the server's status and order
 filters; charge/refund pages load in bounded batches. Charges link to the
 current split booking when applicable. The interface is read-only: there is no
 top-up or manual ledger action.
+
+Admin-only finance uses `/admin/finance` and its paged transaction endpoint;
+totals are charges minus completed refunds, while initial grants remain visible
+only in transaction history. The Rules & books page reads `/admin/rules` and
+creates new immutable rule versions with `PUT`, then pages catalog books and
+saves hourly price edits with `PUT /admin/books/{id}`. Existing booking terms
+and prices are snapshots and are not rewritten. Accounts are searched and
+paged from `/admin/accounts`; confirmed role changes use the exclusive
+Community/Admin role endpoint, and the server protects the last administrator
+and revokes the target's active sessions.

@@ -1,6 +1,5 @@
 import { createBrowserRouter, Navigate, Outlet, useLocation } from 'react-router-dom';
-import { Alert, Box, Button, CircularProgress, Stack, Typography } from '@mui/material';
-import { AdminPanelSettingsOutlined, AutoStoriesRounded } from '@mui/icons-material';
+import { Alert, Box, Button, CircularProgress, Typography } from '@mui/material';
 import { LoginPage, RegisterPage } from '../auth/pages';
 import { hasRole, useAuth } from '../auth/auth';
 import { AppShell } from '../components/AppShell';
@@ -8,6 +7,9 @@ import { RosterPage } from '../pages/roster/RosterPage';
 import { HistoryPage } from '../pages/history/HistoryPage';
 import { ProfilePage } from '../pages/profile/ProfilePage';
 import { BalancePage } from '../pages/balance/BalancePage';
+import { FinancePage } from '../pages/admin/FinancePage';
+import { RulesBooksPage } from '../pages/admin/RulesBooksPage';
+import { AccountsPage } from '../pages/admin/AccountsPage';
 import { CreateBookingRoute } from '../features/booking-create/CreateBookingRoute';
 import { BookingDetailRoute } from '../features/booking-detail/BookingDetailRoute';
 
@@ -52,18 +54,6 @@ function AdminOnly() {
   return hasRole(user, 'Admin') ? <Outlet /> : <Navigate to="/roster" replace />;
 }
 
-function FeaturePage({ title, description, admin = false }: { title: string; description: string; admin?: boolean }) {
-  return (
-    <Stack spacing={2} className="feature-placeholder">
-      <Box className="feature-icon">{admin ? <AdminPanelSettingsOutlined /> : <AutoStoriesRounded />}</Box>
-      <Typography variant="overline" color="primary.main" sx={{ fontWeight: 700 }}>{admin ? 'ADMINISTRATION' : 'LIBRARYLOOP'}</Typography>
-      <Typography variant="h1">{title}</Typography>
-      <Typography color="text.secondary" sx={{ maxWidth: 520 }}>{description}</Typography>
-      <Typography variant="body2" color="text.secondary">This workspace is ready for its connected service.</Typography>
-    </Stack>
-  );
-}
-
 function NotFoundPage() {
   return (
     <Box className="center-state">
@@ -103,9 +93,9 @@ export const router = createBrowserRouter([
           {
             element: <AdminOnly />,
             children: [
-              { path: '/admin/finance', element: <FeaturePage title="Finance" description="Review booking charges, refunds and ledger activity." admin /> },
-              { path: '/admin/rules', element: <FeaturePage title="Rules & books" description="Manage booking terms and catalog pricing." admin /> },
-              { path: '/admin/accounts', element: <FeaturePage title="Accounts" description="Assign exclusive account roles." admin /> },
+              { path: '/admin/finance', element: <FinancePage /> },
+              { path: '/admin/rules', element: <RulesBooksPage /> },
+              { path: '/admin/accounts', element: <AccountsPage /> },
             ],
           },
         ],

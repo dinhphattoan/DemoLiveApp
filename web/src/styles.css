@@ -458,6 +458,52 @@ textarea {
   padding: 14px 0;
 }
 
+.admin-card {
+  border-color: #e0e9e5 !important;
+  border-radius: 16px !important;
+  margin-bottom: 18px;
+}
+
+.finance-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.finance-metrics .MuiCard-root {
+  border-color: #e0e9e5;
+  border-radius: 14px;
+}
+
+.finance-net {
+  background: #eef7f2 !important;
+}
+
+.admin-transaction-row,
+.admin-account-row,
+.admin-book-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 14px;
+  align-items: center;
+  padding: 14px 0;
+}
+
+.admin-book-row {
+  grid-template-columns: minmax(0, 1fr) minmax(160px, auto) auto;
+}
+
+.admin-book-info {
+  min-width: 0;
+}
+
+.rule-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
 @media (max-width: 900px) {
   .auth-layout { grid-template-columns: 1fr; }
   .auth-page { min-height: 300px; padding: 24px; }
@@ -476,6 +522,12 @@ textarea {
   .profile-span { grid-column: auto; }
   .balance-row { grid-template-columns: 1fr auto; }
   .balance-row > .MuiTypography-caption { grid-column: 1 / -1; }
+  .finance-metrics { grid-template-columns: 1fr; }
+  .admin-transaction-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .admin-transaction-row > .MuiTypography-root { grid-column: 1 / -1; text-align: left !important; }
+  .admin-book-row { grid-template-columns: 1fr; }
+  .admin-account-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .rule-form-grid { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 600px) {
