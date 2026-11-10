@@ -439,6 +439,25 @@ textarea {
   grid-column: 1 / -1;
 }
 
+.balance-overview {
+  border-color: #d7e5df !important;
+  border-radius: 16px !important;
+  background: linear-gradient(125deg, #eef7f2, #ffffff) !important;
+}
+
+.balance-section {
+  border-color: #e0e9e5 !important;
+  border-radius: 16px !important;
+}
+
+.balance-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 12px;
+  align-items: center;
+  padding: 14px 0;
+}
+
 @media (max-width: 900px) {
   .auth-layout { grid-template-columns: 1fr; }
   .auth-page { min-height: 300px; padding: 24px; }
@@ -455,6 +474,8 @@ textarea {
   .page-content { padding-top: 24px; }
   .profile-grid { grid-template-columns: 1fr; gap: 16px; }
   .profile-span { grid-column: auto; }
+  .balance-row { grid-template-columns: 1fr auto; }
+  .balance-row > .MuiTypography-caption { grid-column: 1 / -1; }
 }
 
 @media (max-width: 600px) {

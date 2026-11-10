@@ -7,6 +7,7 @@ import { AppShell } from '../components/AppShell';
 import { RosterPage } from '../pages/roster/RosterPage';
 import { HistoryPage } from '../pages/history/HistoryPage';
 import { ProfilePage } from '../pages/profile/ProfilePage';
+import { BalancePage } from '../pages/balance/BalancePage';
 import { CreateBookingRoute } from '../features/booking-create/CreateBookingRoute';
 import { BookingDetailRoute } from '../features/booking-detail/BookingDetailRoute';
 
@@ -93,7 +94,7 @@ export const router = createBrowserRouter([
             element: <CommunityOnly />,
             children: [
               { path: '/roster/new', element: <CreateBookingRoute /> },
-              { path: '/balance', element: <FeaturePage title="Your balance" description="Review your available balance, charges and refunds." /> },
+              { path: '/balance', element: <BalancePage /> },
             ],
           },
           { path: '/roster/bookings/:bookingId', element: <BookingDetailRoute /> },

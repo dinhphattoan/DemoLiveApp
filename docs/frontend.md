@@ -86,3 +86,10 @@ Active, Cancelled, Returned and All filters live in the `status` query parameter
 pages load 30 booking rules at a time. Completed is not a booking status. Each
 row shows the original recurrence, library time zone, status and split-from
 reference, and opens its whole-rule detail panel.
+
+The Community-only balance page uses the owner-scoped `/balance` snapshot,
+`/balance/charges` and `/balance/refunds` paged lists, and the per-occurrence
+refund detail endpoint. Refund lists support the server's status and order
+filters; charge/refund pages load in bounded batches. Charges link to the
+current split booking when applicable. The interface is read-only: there is no
+top-up or manual ledger action.
