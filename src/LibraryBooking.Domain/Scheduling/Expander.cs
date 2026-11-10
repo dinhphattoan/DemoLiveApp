@@ -1,7 +1,7 @@
 using LibraryBooking.Domain.Common;
 using LibraryBooking.Domain.Contracts;
+using LibraryBooking.Domain.Time;
 using NodaTime;
-using NodaTime.TimeZones;
 
 namespace LibraryBooking.Domain.Scheduling;
 
@@ -153,9 +153,7 @@ public static class Expander
                 continue;
             }
 
-            var startInstant = state.Zone
-                .ResolveLocal(date.At(startTime), Resolvers.LenientResolver)
-                .ToInstant();
+            var startInstant = OccurrenceClock.Start(date, startTime, state.Zone);
             if (startInstant >= state.EffectiveFrom.Value)
             {
                 generated.Add(date);
@@ -221,8 +219,8 @@ public static class Expander
                 date,
                 start,
                 end,
-                state.Zone.ResolveLocal(date.At(start), Resolvers.LenientResolver).ToInstant(),
-                state.Zone.ResolveLocal(date.At(end), Resolvers.LenientResolver).ToInstant(),
+                OccurrenceClock.Start(date, start, state.Zone),
+                OccurrenceClock.End(date, end, state.Zone),
                 Frozen: false));
         }
 

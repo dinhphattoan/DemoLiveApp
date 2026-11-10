@@ -1,4 +1,70 @@
 {
+  "pricing": [
+    { "name": "ninety-minutes", "hourly": "10.00", "start": "14:00", "end": "15:30", "amount": "15.00" },
+    { "name": "fifty-minutes-half-up", "hourly": "3.33", "start": "14:00", "end": "14:50", "amount": "2.78" },
+    { "name": "half-cent", "hourly": "0.01", "start": "14:00", "end": "14:30", "amount": "0.01" },
+    { "name": "forty-five-minutes", "hourly": "12.50", "start": "14:00", "end": "14:45", "amount": "9.38" },
+    { "name": "one-minute", "hourly": "10.00", "start": "14:00", "end": "14:01", "amount": "0.17" },
+    { "name": "below-half-cent", "hourly": "0.01", "start": "14:00", "end": "14:29", "amount": "0.00" },
+    { "name": "free-book", "hourly": "0", "start": "14:00", "end": "15:00", "amount": "0.00" },
+    { "name": "negative-price", "hourly": "-1", "start": "14:00", "end": "15:00", "errors": ["hourlyPrice:negative_price"] },
+    { "name": "missing-time", "hourly": "10", "errors": ["time.start:required", "time.end:required"] },
+    { "name": "missing-end", "hourly": "10", "start": "14:00", "errors": ["time.end:required"] },
+    { "name": "equal-times", "hourly": "10", "start": "14:00", "end": "14:00", "errors": ["time.start:start_not_before_end"] },
+    { "name": "overnight", "hourly": "10", "start": "15:00", "end": "14:00", "errors": ["time.end:crosses_midnight"] },
+    { "name": "midnight-end", "hourly": "10", "start": "23:00", "end": "00:00", "errors": ["time.end:end_midnight_not_allowed", "time.end:crosses_midnight"] }
+  ],
+  "refundPricing": [
+    { "name": "half-refund", "charge": "2.78", "percent": 50, "amount": "1.39" },
+    { "name": "fractional-cent-refund", "charge": "0.05", "percent": 33, "amount": "0.02" },
+    { "name": "half-cent-refund", "charge": "0.01", "percent": 50, "amount": "0.01" },
+    { "name": "no-refund", "charge": "2.78", "percent": 0, "amount": "0.00" },
+    { "name": "negative-charge", "charge": "-1", "percent": 50, "errors": ["chargeAmount:negative_price"] },
+    { "name": "negative-percent", "charge": "1", "percent": -1, "errors": ["refundPercent:percent_range"] },
+    { "name": "percent-over-100", "charge": "1", "percent": 101, "errors": ["refundPercent:percent_range"] }
+  ],
+  "zones": [
+    { "id": "Asia/Ho_Chi_Minh", "expectedId": "Asia/Ho_Chi_Minh" },
+    { "id": "America/New_York", "expectedId": "America/New_York" },
+    { "id": "Europe/London", "expectedId": "Europe/London" },
+    { "id": null, "errors": ["timeZoneId:required"] },
+    { "id": "", "errors": ["timeZoneId:required"] },
+    { "id": "Not/AZone", "errors": ["timeZoneId:invalid_time_zone"] },
+    { "id": "Eastern Standard Time", "errors": ["timeZoneId:invalid_time_zone"] }
+  ],
+  "occurrenceClock": [
+    { "name": "vietnam-wall-clock", "zone": "Asia/Ho_Chi_Minh", "date": "2026-11-17", "start": "14:00", "end": "15:00", "startUtc": "2026-11-17T07:00:00Z", "endUtc": "2026-11-17T08:00:00Z", "deadlineMinutes": 1440, "deadlineUtc": "2026-11-16T07:00:00Z", "hourly": "10.00", "amount": "10.00", "elapsedMinutes": 60 },
+    { "name": "new-york-same-wall-clock", "zone": "America/New_York", "date": "2026-11-17", "start": "14:00", "end": "15:00", "startUtc": "2026-11-17T19:00:00Z", "endUtc": "2026-11-17T20:00:00Z", "deadlineMinutes": 1440, "deadlineUtc": "2026-11-16T19:00:00Z", "hourly": "10.00", "amount": "10.00", "elapsedMinutes": 60 },
+    { "name": "gap-shifts-forward-wall-pricing", "zone": "America/New_York", "date": "2027-03-14", "start": "02:30", "end": "04:00", "startUtc": "2027-03-14T07:30:00Z", "endUtc": "2027-03-14T08:00:00Z", "deadlineMinutes": 1440, "deadlineUtc": "2027-03-13T07:30:00Z", "hourly": "10.00", "amount": "15.00", "elapsedMinutes": 30 },
+    { "name": "overlap-takes-earlier-wall-pricing", "zone": "America/New_York", "date": "2026-11-01", "start": "01:30", "end": "02:30", "startUtc": "2026-11-01T05:30:00Z", "endUtc": "2026-11-01T07:30:00Z", "deadlineMinutes": 1440, "deadlineUtc": "2026-10-31T05:30:00Z", "hourly": "10.00", "amount": "10.00", "elapsedMinutes": 120 },
+    { "name": "fall-deadline-elapsed-24h", "zone": "America/New_York", "date": "2026-11-01", "start": "10:00", "end": "11:00", "startUtc": "2026-11-01T15:00:00Z", "endUtc": "2026-11-01T16:00:00Z", "deadlineMinutes": 1440, "deadlineUtc": "2026-10-31T15:00:00Z", "hourly": "10.00", "amount": "10.00", "elapsedMinutes": 60 },
+    { "name": "spring-deadline-elapsed-24h", "zone": "America/New_York", "date": "2027-03-14", "start": "10:00", "end": "11:00", "startUtc": "2027-03-14T14:00:00Z", "endUtc": "2027-03-14T15:00:00Z", "deadlineMinutes": 1440, "deadlineUtc": "2027-03-13T14:00:00Z", "hourly": "10.00", "amount": "10.00", "elapsedMinutes": 60 },
+    { "name": "ambiguous-end-earlier", "zone": "America/New_York", "date": "2026-11-01", "start": "00:30", "end": "01:30", "startUtc": "2026-11-01T04:30:00Z", "endUtc": "2026-11-01T05:30:00Z", "deadlineMinutes": 0, "deadlineUtc": "2026-11-01T04:30:00Z", "hourly": "10.00", "amount": "10.00", "elapsedMinutes": 60 },
+    { "name": "gap-end-shifts-forward", "zone": "America/New_York", "date": "2027-03-14", "start": "01:30", "end": "02:30", "startUtc": "2027-03-14T06:30:00Z", "endUtc": "2027-03-14T07:30:00Z", "deadlineMinutes": 0, "deadlineUtc": "2027-03-14T06:30:00Z", "hourly": "10.00", "amount": "10.00", "elapsedMinutes": 60 }
+  ],
+  "temporal": [
+    { "name": "start-equality", "zone": "Asia/Ho_Chi_Minh", "now": "2026-11-17T07:00:00Z", "start": "14:00", "end": "15:00", "from": "2026-11-17", "to": "2026-11-17", "deadlineMinutes": 0, "errors": ["time.start:time_in_past", "dates:inside_cancellation_deadline"], "pastDates": ["2026-11-17"], "violations": [{ "date": "2026-11-17", "deadlineUtc": "2026-11-17T07:00:00Z" }] },
+    { "name": "deadline-equality", "zone": "America/New_York", "now": "2026-11-16T15:00:00Z", "start": "10:00", "end": "11:00", "from": "2026-11-17", "to": "2026-11-17", "deadlineMinutes": 1440, "errors": ["dates:inside_cancellation_deadline"], "pastDates": [], "violations": [{ "date": "2026-11-17", "deadlineUtc": "2026-11-16T15:00:00Z" }] },
+    { "name": "outside-deadline", "zone": "America/New_York", "now": "2026-11-16T14:59:59Z", "start": "10:00", "end": "11:00", "from": "2026-11-17", "to": "2026-11-17", "deadlineMinutes": 1440, "errors": [], "pastDates": [], "violations": [] },
+    { "name": "inside-deadline-tomorrow", "zone": "America/New_York", "now": "2026-11-16T16:00:00Z", "start": "10:00", "end": "11:00", "from": "2026-11-17", "to": "2026-11-17", "deadlineMinutes": 1440, "errors": ["dates:inside_cancellation_deadline"], "pastDates": [], "violations": [{ "date": "2026-11-17", "deadlineUtc": "2026-11-16T15:00:00Z" }] },
+    { "name": "recurrence-first-inside-rest-valid", "zone": "America/New_York", "now": "2026-11-16T16:00:00Z", "start": "10:00", "end": "11:00", "from": "2026-11-17", "to": "2026-11-19", "deadlineMinutes": 1440, "errors": ["dates:inside_cancellation_deadline"], "pastDates": [], "violations": [{ "date": "2026-11-17", "deadlineUtc": "2026-11-16T15:00:00Z" }] },
+    { "name": "all-offending-dates", "zone": "America/New_York", "now": "2026-11-16T16:00:00Z", "start": "10:00", "end": "11:00", "from": "2026-11-17", "to": "2026-11-20", "deadlineMinutes": 4320, "errors": ["dates:inside_cancellation_deadline"], "pastDates": [], "violations": [{ "date": "2026-11-17", "deadlineUtc": "2026-11-14T15:00:00Z" }, { "date": "2026-11-18", "deadlineUtc": "2026-11-15T15:00:00Z" }, { "date": "2026-11-19", "deadlineUtc": "2026-11-16T15:00:00Z" }] },
+    { "name": "past-single-owner-date", "zone": "Asia/Ho_Chi_Minh", "now": "2026-11-17T18:00:00Z", "start": "14:00", "end": "15:00", "from": "2026-11-17", "to": "2026-11-17", "deadlineMinutes": 0, "errors": ["date:date_in_past", "time.start:time_in_past", "dates:inside_cancellation_deadline"], "pastDates": ["2026-11-17"], "violations": [{ "date": "2026-11-17", "deadlineUtc": "2026-11-17T07:00:00Z" }] },
+    { "name": "past-period-all-past-starts", "zone": "Asia/Ho_Chi_Minh", "now": "2026-11-18T07:00:00Z", "start": "14:00", "end": "15:00", "from": "2026-11-17", "to": "2026-11-19", "deadlineMinutes": 0, "errors": ["period.start:date_in_past", "time.start:time_in_past", "dates:inside_cancellation_deadline"], "pastDates": ["2026-11-17", "2026-11-18"], "violations": [{ "date": "2026-11-17", "deadlineUtc": "2026-11-17T07:00:00Z" }, { "date": "2026-11-18", "deadlineUtc": "2026-11-18T07:00:00Z" }] },
+    { "name": "today-past-time", "zone": "Asia/Ho_Chi_Minh", "now": "2026-11-17T07:00:01Z", "start": "14:00", "end": "15:00", "from": "2026-11-17", "to": "2026-11-17", "deadlineMinutes": 0, "errors": ["time.start:time_in_past", "dates:inside_cancellation_deadline"], "pastDates": ["2026-11-17"], "violations": [{ "date": "2026-11-17", "deadlineUtc": "2026-11-17T07:00:00Z" }] },
+    { "name": "today-future", "zone": "Asia/Ho_Chi_Minh", "now": "2026-11-17T06:59:59Z", "start": "14:00", "end": "15:00", "from": "2026-11-17", "to": "2026-11-17", "deadlineMinutes": 0, "errors": [], "pastDates": [], "violations": [] },
+    { "name": "same-now-new-york-owner-today", "zone": "America/New_York", "now": "2026-11-17T18:00:00Z", "start": "14:00", "end": "15:00", "from": "2026-11-17", "to": "2026-11-17", "deadlineMinutes": 0, "errors": [], "pastDates": [], "violations": [] }
+  ],
+  "references": [
+    { "name": "vietnam-owner-tomorrow", "now": "2026-11-17T18:00:00Z", "zone": "Asia/Ho_Chi_Minh", "counter": 1, "ownerDate": "2026-11-18", "reference": "BK2026111800001" },
+    { "name": "new-york-owner-today", "now": "2026-11-17T18:00:00Z", "zone": "America/New_York", "counter": 1, "ownerDate": "2026-11-17", "reference": "BK2026111700001" },
+    { "name": "new-york-owner-yesterday", "now": "2026-11-18T01:00:00Z", "zone": "America/New_York", "counter": 42, "ownerDate": "2026-11-17", "reference": "BK2026111700042" },
+    { "name": "last-counter", "now": "2026-11-17T18:00:00Z", "zone": "Asia/Ho_Chi_Minh", "counter": 99999, "ownerDate": "2026-11-18", "reference": "BK2026111899999" },
+    { "name": "zero-counter", "now": "2026-11-17T18:00:00Z", "zone": "Asia/Ho_Chi_Minh", "counter": 0, "errors": ["counter:counter_min_1"] },
+    { "name": "negative-counter", "now": "2026-11-17T18:00:00Z", "zone": "Asia/Ho_Chi_Minh", "counter": -1, "errors": ["counter:counter_min_1"] },
+    { "name": "overflow-counter", "now": "2026-11-17T18:00:00Z", "zone": "Asia/Ho_Chi_Minh", "counter": 100000, "errors": ["counter:sequence_exhausted"] },
+    { "name": "integer-overflow-boundary", "now": "2026-11-17T18:00:00Z", "zone": "Asia/Ho_Chi_Minh", "counter": 2147483647, "errors": ["counter:sequence_exhausted"] }
+  ],
   "expansion": [
     {
       "name": "clash-two-tuesdays",
