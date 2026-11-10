@@ -16,14 +16,22 @@ The current domain milestone provides:
   `BookingState.SplitFromBookingId`.
 - `Result<T>` and field-keyed `ValidationError` values.
 - `RuleValidator.Validate`, which aggregates structural schedule and time
-  errors. It rejects missing appointment times, overnight or midnight-ending
-  appointments, inverted periods, invalid recurrence parameters and
-  discriminators, invalid weekly weekdays, and monthly day values outside
-  1–31. Temporal checks and empty-expansion checks are intentionally handled
-  by later milestones.
+  errors and rejects a rule whose raw expansion contains no dates. Removed
+  dates and outcome suppression do not affect that check.
+- `Expander.ExpandRaw`, `Generated`, and `Occurrences`. Expansion is inclusive,
+  uses the booking owner's calendar dates, and accepts an optional `DateInterval`
+  window without changing the recurrence phase. Daily rules anchor to the
+  period start, weekly rules anchor to the Monday–Sunday week containing it,
+  and monthly rules skip months that do not contain the requested day.
+  Generated dates exclude removed, frozen, moved, and pre-`EffectiveFrom`
+  occurrences; frozen outcomes are retained by `Occurrences` with their stored
+  times.
 
 Build the domain and solution from the repository root:
 
 ```powershell
 dotnet build LibraryBooking.slnx -c Release
 ```
+
+`tests\fixtures\engine-cases.json` contains the shared rule-expansion cases;
+the xUnit domain suite consumes these fixtures.

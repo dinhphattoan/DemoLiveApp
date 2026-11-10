@@ -12,14 +12,32 @@ public static class RuleValidator
     {
         var errors = new List<ValidationError>();
 
-        ValidateTime(time, errors);
-        ValidateSchedule(schedule, errors);
+        errors.AddRange(ValidateTimeStructure(time));
+        var scheduleErrors = ValidateScheduleStructure(schedule);
+        errors.AddRange(scheduleErrors);
+
+        if (schedule is not null && scheduleErrors.Count == 0)
+        {
+            var expansion = Expander.ExpandRaw(schedule);
+            if (expansion.IsFailure)
+            {
+                errors.AddRange(expansion.Errors);
+            }
+            else if (expansion.Value.Count == 0)
+            {
+                errors.Add(new ValidationError(
+                    "expands_to_nothing",
+                    "schedule",
+                    "The schedule must expand to at least one date before removed dates are applied."));
+            }
+        }
 
         return errors.AsReadOnly();
     }
 
-    private static void ValidateTime(AppointmentTime? time, ICollection<ValidationError> errors)
+    internal static IReadOnlyList<ValidationError> ValidateTimeStructure(AppointmentTime? time)
     {
+        var errors = new List<ValidationError>();
         if (time?.Start is null)
         {
             errors.Add(new ValidationError(
@@ -38,7 +56,7 @@ public static class RuleValidator
 
         if (time?.Start is not { } start || time.End is not { } end)
         {
-            return;
+            return errors.AsReadOnly();
         }
 
         if (end == LocalTime.Midnight)
@@ -63,17 +81,20 @@ public static class RuleValidator
                 "time.start",
                 "The start time must be before the end time."));
         }
+
+        return errors.AsReadOnly();
     }
 
-    private static void ValidateSchedule(ScheduleRule? schedule, ICollection<ValidationError> errors)
+    internal static IReadOnlyList<ValidationError> ValidateScheduleStructure(ScheduleRule? schedule)
     {
+        var errors = new List<ValidationError>();
         if (schedule is null)
         {
             errors.Add(new ValidationError(
                 "required",
                 "schedule",
                 "A schedule is required."));
-            return;
+            return errors.AsReadOnly();
         }
 
         if (schedule.PeriodStart > schedule.PeriodEnd)
@@ -90,7 +111,7 @@ public static class RuleValidator
                 "invalid_schedule_type",
                 "schedule.type",
                 "The schedule type is not supported."));
-            return;
+            return errors.AsReadOnly();
         }
 
         if (schedule.Type == ScheduleType.SingleDate)
@@ -103,7 +124,7 @@ public static class RuleValidator
                     "A single-date schedule must have matching period bounds."));
             }
 
-            return;
+            return errors.AsReadOnly();
         }
 
         if (schedule.Every is null)
@@ -128,7 +149,7 @@ public static class RuleValidator
                 "required",
                 "schedule.interval",
                 "A recurrence interval is required."));
-            return;
+            return errors.AsReadOnly();
         }
 
         if (!Enum.IsDefined(schedule.Interval.Value))
@@ -137,7 +158,7 @@ public static class RuleValidator
                 "invalid_recurrence_interval",
                 "schedule.interval",
                 "The recurrence interval is not supported."));
-            return;
+            return errors.AsReadOnly();
         }
 
         switch (schedule.Interval.Value)
@@ -149,6 +170,8 @@ public static class RuleValidator
                 ValidateDayOfMonth(schedule.DayOfMonth, errors);
                 break;
         }
+
+        return errors.AsReadOnly();
     }
 
     private static void ValidateWeekdays(

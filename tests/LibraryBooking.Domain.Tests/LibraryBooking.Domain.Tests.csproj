@@ -22,4 +22,8 @@
     <ProjectReference Include="..\..\src\LibraryBooking.Domain\LibraryBooking.Domain.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="..\fixtures\engine-cases.json" Link="fixtures\engine-cases.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

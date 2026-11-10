@@ -1,0 +1,138 @@
+{
+  "expansion": [
+    {
+      "name": "single-date",
+      "schedule": { "type": "SingleDate", "periodStart": "2026-11-17", "periodEnd": "2026-11-17" },
+      "rawDates": ["2026-11-17"],
+      "generatedDates": ["2026-11-17"]
+    },
+    {
+      "name": "daily-every-two",
+      "schedule": { "type": "Recurrence", "periodStart": "2026-11-01", "periodEnd": "2026-11-10", "interval": "Daily", "every": 2 },
+      "rawDates": ["2026-11-01", "2026-11-03", "2026-11-05", "2026-11-07", "2026-11-09"],
+      "generatedDates": ["2026-11-01", "2026-11-03", "2026-11-05", "2026-11-07", "2026-11-09"]
+    },
+    {
+      "name": "plan-weekly-tuesday-november-december",
+      "schedule": { "type": "Recurrence", "periodStart": "2026-11-01", "periodEnd": "2026-12-31", "interval": "Weekly", "every": 1, "weekdays": ["Tuesday"] },
+      "rawDates": ["2026-11-03", "2026-11-10", "2026-11-17", "2026-11-24", "2026-12-01", "2026-12-08", "2026-12-15", "2026-12-22", "2026-12-29"],
+      "generatedDates": ["2026-11-03", "2026-11-10", "2026-11-17", "2026-11-24", "2026-12-01", "2026-12-08", "2026-12-15", "2026-12-22", "2026-12-29"]
+    },
+    {
+      "name": "plan-weekly-tuesday-with-november-17-removed",
+      "schedule": { "type": "Recurrence", "periodStart": "2026-11-01", "periodEnd": "2026-12-31", "interval": "Weekly", "every": 1, "weekdays": ["Tuesday"] },
+      "removedDates": ["2026-11-17"],
+      "rawDates": ["2026-11-03", "2026-11-10", "2026-11-17", "2026-11-24", "2026-12-01", "2026-12-08", "2026-12-15", "2026-12-22", "2026-12-29"],
+      "generatedDates": ["2026-11-03", "2026-11-10", "2026-11-24", "2026-12-01", "2026-12-08", "2026-12-15", "2026-12-22", "2026-12-29"]
+    },
+    {
+      "name": "plan-weekly-thursday-november-december",
+      "schedule": { "type": "Recurrence", "periodStart": "2026-11-01", "periodEnd": "2026-12-31", "interval": "Weekly", "every": 1, "weekdays": ["Thursday"] },
+      "rawDates": ["2026-11-05", "2026-11-12", "2026-11-19", "2026-11-26", "2026-12-03", "2026-12-10", "2026-12-17", "2026-12-24", "2026-12-31"],
+      "generatedDates": ["2026-11-05", "2026-11-12", "2026-11-19", "2026-11-26", "2026-12-03", "2026-12-10", "2026-12-17", "2026-12-24", "2026-12-31"]
+    },
+    {
+      "name": "weekly-phase-from-wednesday-period-start",
+      "schedule": { "type": "Recurrence", "periodStart": "2026-11-18", "periodEnd": "2026-12-08", "interval": "Weekly", "every": 2, "weekdays": ["Tuesday", "Wednesday", "Sunday"] },
+      "rawDates": ["2026-11-18", "2026-11-22", "2026-12-01", "2026-12-02", "2026-12-06"],
+      "generatedDates": ["2026-11-18", "2026-11-22", "2026-12-01", "2026-12-02", "2026-12-06"]
+    },
+    {
+      "name": "weekly-midweek-bounds-exclude-earlier-tuesday",
+      "schedule": { "type": "Recurrence", "periodStart": "2026-11-18", "periodEnd": "2026-11-25", "interval": "Weekly", "every": 1, "weekdays": ["Tuesday", "Wednesday"] },
+      "rawDates": ["2026-11-18", "2026-11-24", "2026-11-25"],
+      "generatedDates": ["2026-11-18", "2026-11-24", "2026-11-25"]
+    },
+    {
+      "name": "plan-monthly-seventeenth",
+      "schedule": { "type": "Recurrence", "periodStart": "2026-11-01", "periodEnd": "2026-12-31", "interval": "Monthly", "every": 1, "dayOfMonth": 17 },
+      "rawDates": ["2026-11-17", "2026-12-17"],
+      "generatedDates": ["2026-11-17", "2026-12-17"]
+    },
+    {
+      "name": "monthly-day-31-skips-short-months",
+      "schedule": { "type": "Recurrence", "periodStart": "2026-01-31", "periodEnd": "2026-04-30", "interval": "Monthly", "every": 1, "dayOfMonth": 31 },
+      "rawDates": ["2026-01-31", "2026-03-31"],
+      "generatedDates": ["2026-01-31", "2026-03-31"]
+    },
+    {
+      "name": "monthly-day-29-in-leap-february",
+      "schedule": { "type": "Recurrence", "periodStart": "2024-01-29", "periodEnd": "2024-04-30", "interval": "Monthly", "every": 1, "dayOfMonth": 29 },
+      "rawDates": ["2024-01-29", "2024-02-29", "2024-03-29", "2024-04-29"],
+      "generatedDates": ["2024-01-29", "2024-02-29", "2024-03-29", "2024-04-29"]
+    },
+    {
+      "name": "daily-window-clipping-preserves-phase",
+      "schedule": { "type": "Recurrence", "periodStart": "2026-11-01", "periodEnd": "2026-11-12", "interval": "Daily", "every": 2 },
+      "window": { "start": "2026-11-04", "end": "2026-11-10" },
+      "rawDates": ["2026-11-05", "2026-11-07", "2026-11-09"],
+      "generatedDates": ["2026-11-05", "2026-11-07", "2026-11-09"]
+    },
+    {
+      "name": "weekly-window-clipping-preserves-phase",
+      "schedule": { "type": "Recurrence", "periodStart": "2026-11-18", "periodEnd": "2026-12-08", "interval": "Weekly", "every": 2, "weekdays": ["Tuesday", "Wednesday", "Sunday"] },
+      "window": { "start": "2026-11-23", "end": "2026-12-08" },
+      "rawDates": ["2026-12-01", "2026-12-02", "2026-12-06"],
+      "generatedDates": ["2026-12-01", "2026-12-02", "2026-12-06"]
+    },
+    {
+      "name": "monthly-window-clipping-preserves-phase",
+      "schedule": { "type": "Recurrence", "periodStart": "2026-01-15", "periodEnd": "2026-06-30", "interval": "Monthly", "every": 2, "dayOfMonth": 15 },
+      "window": { "start": "2026-03-01", "end": "2026-06-30" },
+      "rawDates": ["2026-03-15", "2026-05-15"],
+      "generatedDates": ["2026-03-15", "2026-05-15"]
+    },
+    {
+      "name": "removed-duplicates-and-unrelated-dates",
+      "schedule": { "type": "Recurrence", "periodStart": "2026-11-01", "periodEnd": "2026-11-07", "interval": "Daily", "every": 1 },
+      "removedDates": ["2026-11-02", "2026-11-02", "2026-11-15"],
+      "rawDates": ["2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-07"],
+      "generatedDates": ["2026-11-01", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-07"]
+    },
+    {
+      "name": "frozen-and-moved-outcomes-suppress-generated-dates",
+      "schedule": { "type": "Recurrence", "periodStart": "2026-11-17", "periodEnd": "2026-11-20", "interval": "Daily", "every": 1 },
+      "frozenOutcomeDates": ["2026-11-18"],
+      "movedOutcomeDates": ["2026-11-19"],
+      "rawDates": ["2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20"],
+      "generatedDates": ["2026-11-17", "2026-11-20"]
+    },
+    {
+      "name": "fully-removed-existing-rule",
+      "schedule": { "type": "Recurrence", "periodStart": "2026-11-17", "periodEnd": "2026-11-17", "interval": "Daily", "every": 1 },
+      "removedDates": ["2026-11-17"],
+      "rawDates": ["2026-11-17"],
+      "generatedDates": []
+    },
+    {
+      "name": "empty-weekly-expansion-is-invalid-at-validation",
+      "schedule": { "type": "Recurrence", "periodStart": "2026-11-18", "periodEnd": "2026-11-18", "interval": "Weekly", "every": 1, "weekdays": ["Tuesday"] },
+      "rawDates": [],
+      "generatedDates": [],
+      "validationError": "expands_to_nothing"
+    },
+    {
+      "name": "daily-at-maximum-date-boundary",
+      "schedule": { "type": "Recurrence", "periodStart": "9999-12-30", "periodEnd": "9999-12-31", "interval": "Daily", "every": 1 },
+      "rawDates": ["9999-12-30", "9999-12-31"],
+      "generatedDates": ["9999-12-30", "9999-12-31"]
+    }
+  ],
+  "workedComparisons": [
+    {
+      "left": "plan-weekly-tuesday-november-december",
+      "right": "plan-weekly-thursday-november-december",
+      "sharedDates": []
+    },
+    {
+      "left": "plan-weekly-tuesday-november-december",
+      "right": "plan-monthly-seventeenth",
+      "sharedDates": ["2026-11-17"]
+    },
+    {
+      "left": "plan-weekly-tuesday-with-november-17-removed",
+      "right": "single-date",
+      "sharedDates": []
+    }
+  ]
+}

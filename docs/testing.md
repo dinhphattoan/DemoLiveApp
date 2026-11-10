@@ -1,8 +1,9 @@
 # Testing
 
 The domain project has pure xUnit tests for result values, persistence-facing
-contracts, and structural scheduling validation. Run them from the repository
-root:
+contracts, scheduling validation, and rule expansion. The expansion tests read
+`tests\fixtures\engine-cases.json`, a shared fixture format intended for the
+later Vitest domain port. Run them from the repository root:
 
 ```powershell
 dotnet test tests\LibraryBooking.Domain.Tests -c Release
