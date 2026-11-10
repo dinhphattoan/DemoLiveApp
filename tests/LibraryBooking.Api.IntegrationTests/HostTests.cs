@@ -28,8 +28,12 @@ public sealed class HostTests(DatabaseFixture fixture) : DatabaseTest(fixture)
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IRuleSetLockRepository>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IReferenceNumberRepository>());
         Assert.False(await scope.ServiceProvider.GetRequiredService<AppDbContext>().Users.AnyAsync());
-        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/auth/login")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/_probe/clock")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/auth/login")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/_probe/clock")).StatusCode);
+        var routes = production.Services.GetRequiredService<Microsoft.AspNetCore.Routing.EndpointDataSource>()
+            .Endpoints.OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>()
+            .Select(endpoint => endpoint.RoutePattern.RawText).ToArray();
+        Assert.DoesNotContain(routes, route => route?.StartsWith("_probe", StringComparison.Ordinal) == true);
     }
 
     [Fact]
@@ -39,7 +43,7 @@ public sealed class HostTests(DatabaseFixture fixture) : DatabaseTest(fixture)
         {
             Host = "127.0.0.1", Port = 1, Timeout = 1, Pooling = false
         };
-        await using var factory = new ApiFactory(builder.ConnectionString);
+        await using var factory = new ApiFactory(builder.ConnectionString, seedRoles: false);
         using var client = factory.CreateClient();
         var response = await client.GetAsync("/health");
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
@@ -111,7 +115,7 @@ public sealed class HostTests(DatabaseFixture fixture) : DatabaseTest(fixture)
         await using var context = Fixture.CreateContext();
         // This fixture owns the entire database; no application/shared schema is touched.
         await context.Database.ExecuteSqlRawAsync("DROP SCHEMA public CASCADE; CREATE SCHEMA public");
-        await using (var disabled = new ApiFactory(Fixture.ConnectionString, migrate: false))
+        await using (var disabled = new ApiFactory(Fixture.ConnectionString, migrate: false, seedRoles: false))
         {
             using var healthOnly = disabled.CreateClient();
             Assert.Equal(HttpStatusCode.OK, (await healthOnly.GetAsync("/health")).StatusCode);

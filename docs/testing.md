@@ -123,6 +123,10 @@ Respawn resets the fixture database between tests, preserving
 `__EFMigrationsHistory`. Tests in this collection are serialized; concurrency
 tests explicitly create independent contexts inside their test. A migration
 opt-in test recreates only this owned database's `public` schema.
+M9 re-seeds only the two roles after each Respawn reset; startup seeding also runs
+against the fixture database. The unavailable-database health test and pre-schema
+migration-disabled test remove only the hosted role seeder through **test-only DI**,
+so those isolated probes can run; production has no skip-seeding switch.
 No shared/application database is migrated, reset, seeded or dropped.
 
 All contexts/connections and in-process HTTP factories are disposed. Fixture
@@ -135,7 +139,7 @@ run's known database manually; do not bulk-delete other runs' test databases.
 The 36 integration cases cover:
 
 * HTTP 200 `/health` against real PostgreSQL, explicit 503 unhealthy with an
-  unreachable endpoint, opt-in and idempotent migrations, no production test/auth
+  unreachable endpoint, opt-in and idempotent migrations, no production test
   endpoints, FakeClock/NodaTime JSON, explicit allowed/disallowed CORS origins;
 * safe ProblemDetails for lock timeout, deadlock/serialization, unique conflicts,
   EF concurrency and unexpected SQL errors; a real blocked book lock returns
@@ -153,5 +157,50 @@ The 36 integration cases cover:
   sequence exhaustion rolling back earlier-date blocks without integer overflow.
 
 Verified M8 baseline: **204 passed = 162 domain + 6 infrastructure + 36 integration**,
-zero skipped; Release solution build has zero warnings/errors. M9+ command-level
-clash/Identity/settlement scenarios, web and E2E tests remain later milestones.
+zero skipped; Release solution build has zero warnings/errors. Booking-level
+clash/settlement scenarios, web and E2E tests remain later milestones.
+
+## M9 Identity, exclusive roles and antiforgery
+
+The 36 added auth cases use the same real-PostgreSQL factory/fixture, never an
+in-memory Identity store. Run the focused suite with:
+
+```powershell
+$env:ConnectionStrings__TestAdmin = '<PostgreSQL maintenance/admin connection string>'
+try {
+    dotnet test tests\LibraryBooking.Api.IntegrationTests -c Release --filter FullyQualifiedName~AuthTests
+} finally {
+    Remove-Item Env:\ConnectionStrings__TestAdmin -ErrorAction SilentlyContinue
+}
+```
+
+Coverage includes:
+
+* 201 registration, server-normalized email, exclusive Community membership,
+  exactly one USD1000 InitialGrant, injected-clock timestamps, `/me` and
+  `ICurrentUser`; malformed, weak, duplicate (including concurrent), future-DOB
+  and invalid reference requests leave no partial rows.
+* Unknown role/balance/security fields are rejected; real ledger-trigger failure,
+  missing role and a test-only Identity validator failure during the membership
+  update all roll back user/membership/history/ledger. Triggers/functions are
+  removed in `finally`; injected validators never enter the production host.
+* Login/logout/me, generic wrong/unknown-password 401, persisted successful and
+  nullable-unknown-user failure events; logout rejects copied cookies, not just
+  the browser's deleted cookie. History retains only the planned IP/User-Agent
+  metadata, never credential payloads or Cookie/Authorization headers.
+* Anonymous protected requests yield 401 even on unsafe logout; Community's
+  admin probe yields 403, server fixture role reassignment enables Admin and
+  removes Community access immediately. All probes exist only in the test
+  assembly; production routes are checked separately.
+* Concurrent/idempotent role seeding, database rejection of two simultaneous
+  roles, startup migration ordering, HttpOnly/Secure/SameSite/nonpersistent
+  cookies, explicit local HTTP override and invalid cross-site config failures.
+* Missing/mismatched/stale antiforgery tokens reject mutations, including login
+  and same-origin requests; refresh after identity changes. Credentialed
+  cross-origin token issuance and protected registration work with SameSite=None.
+* Both demo-visibility flag values expose no credentials and seed no users in M9.
+
+See `backend.md` for exact cookie/proxy settings and the frontend token protocol.
+Full Release verification: **240 passed = 162 domain + 6 infrastructure +
+72 integration (36 existing + 36 auth)**, zero skipped. No shared database or
+persistent HTTP helper is used.

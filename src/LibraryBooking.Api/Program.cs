@@ -1,12 +1,53 @@
 using System.Text.Json.Serialization;
 using LibraryBooking.Api.Infrastructure;
+using LibraryBooking.Infrastructure.Entities;
 using LibraryBooking.Infrastructure.Persistence;
 using LibraryBooking.Infrastructure.Repositories;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using NodaTime;
 using NodaTime.Serialization.SystemTextJson;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddOptions<AuthOptions>().BindConfiguration("Auth")
+    .Validate(options => options.CookieSameSite is SameSiteMode.Strict or SameSiteMode.Lax or SameSiteMode.None,
+        "Auth:CookieSameSite must be Strict, Lax or None.")
+    .Validate(options => Enum.IsDefined(options.CookieSecure), "Auth:CookieSecure is invalid.")
+    .Validate(options => options.CookieSameSite != SameSiteMode.None || options.CookieSecure == CookieSecurePolicy.Always,
+        "SameSite=None requires Auth:CookieSecure=Always.")
+    .ValidateOnStart();
+builder.Services.AddIdentity<ApplicationUser, IdentityRole<Guid>>(options => options.User.RequireUniqueEmail = true)
+    .AddEntityFrameworkStores<AppDbContext>();
+builder.Services.AddOptions<CookieAuthenticationOptions>(IdentityConstants.ApplicationScheme)
+    .Configure<IOptions<AuthOptions>>((options, auth) =>
+{
+    options.Cookie.Name = "LibraryBooking.Auth";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = auth.Value.CookieSameSite;
+    options.Cookie.SecurePolicy = auth.Value.CookieSecure;
+    options.Events.OnRedirectToLogin = context => AuthProblems.WriteAsync(context.HttpContext, 401, "unauthenticated");
+    options.Events.OnRedirectToAccessDenied = context => AuthProblems.WriteAsync(context.HttpContext, 403, "forbidden_role");
+});
+builder.Services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = TimeSpan.Zero);
+builder.Services.AddAuthorization(options => options.FallbackPolicy =
+    new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentUser, CurrentUser>();
+builder.Services.AddHostedService<RoleSeeder>();
+builder.Services.AddAntiforgery();
+builder.Services.AddOptions<AntiforgeryOptions>().Configure<IOptions<AuthOptions>>((options, auth) =>
+{
+    options.HeaderName = "X-CSRF-TOKEN";
+    options.Cookie.Name = "LibraryBooking.Antiforgery";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = auth.Value.CookieSameSite;
+    options.Cookie.SecurePolicy = auth.Value.CookieSecure;
+});
 builder.Services.AddSingleton<IClock>(SystemClock.Instance);
 builder.Services.AddDbContext<AppDbContext>(options =>
 {
@@ -25,12 +66,24 @@ builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 builder.Services.AddScoped<IBookLockRepository, BookLockRepository>();
 builder.Services.AddScoped<IRuleSetLockRepository, RuleSetLockRepository>();
 builder.Services.AddScoped<IReferenceNumberRepository, ReferenceNumberRepository>();
-builder.Services.AddControllers().AddJsonOptions(options =>
+builder.Services.AddControllers(options => options.Filters.Add<AntiforgeryFilter>())
+    .ConfigureApiBehaviorOptions(options => options.InvalidModelStateResponseFactory = context =>
+    {
+        var problem = new ValidationProblemDetails(context.ModelState)
+        {
+            Status = 400, Title = "Validation failed.", Extensions = { ["code"] = "validation" }
+        };
+        return new BadRequestObjectResult(problem);
+    }).AddJsonOptions(options =>
 {
     options.JsonSerializerOptions.ConfigureForNodaTime(DateTimeZoneProviders.Tzdb);
     options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false));
 });
-builder.Services.AddProblemDetails();
+builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>
+{
+    if (context.ProblemDetails.Status == 400 && context.ProblemDetails is ValidationProblemDetails)
+        context.ProblemDetails.Extensions.TryAdd("code", "validation");
+});
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddCors(options =>
 {
@@ -50,6 +103,8 @@ var app = builder.Build();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseCors();
+app.UseAuthentication();
+app.UseAuthorization();
 app.MapControllers();
 if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
 {

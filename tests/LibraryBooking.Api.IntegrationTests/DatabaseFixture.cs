@@ -1,4 +1,5 @@
 using LibraryBooking.Infrastructure.Persistence;
+using LibraryBooking.Api.Infrastructure;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -12,7 +13,9 @@ using Respawn;
 
 namespace LibraryBooking.Api.IntegrationTests;
 
-public sealed class ApiFactory(string connectionString, bool migrate = false, bool probes = true) : WebApplicationFactory<Program>
+public sealed class ApiFactory(
+    string connectionString, bool migrate = false, bool probes = true, bool seedRoles = true,
+    string sameSite = "Lax", string secure = "Always", bool showDemo = false) : WebApplicationFactory<Program>
 {
     public FakeClock Clock { get; } = new(Instant.FromUtc(2026, 11, 10, 12, 0));
 
@@ -27,12 +30,20 @@ public sealed class ApiFactory(string connectionString, bool migrate = false, bo
                 ["Cors:AllowedOrigins:0"] = "https://allowed.example",
                 ["Booking:LockTimeoutMs"] = "300",
                 ["Booking:LockBatchSize"] = "1000",
+                ["Auth:CookieSameSite"] = sameSite,
+                ["Auth:CookieSecure"] = secure,
+                ["Demo:ShowCredentials"] = showDemo.ToString(),
                 ["Logging:LogLevel:Default"] = "Critical"
             }));
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<IClock>();
             services.AddSingleton<IClock>(Clock);
+            if (!seedRoles)
+            {
+                var seeder = services.Single(service => service.ImplementationType == typeof(RoleSeeder));
+                services.Remove(seeder);
+            }
             if (probes) services.AddControllers().AddApplicationPart(typeof(ProbeController).Assembly);
         });
     }
@@ -105,6 +116,7 @@ public sealed class DatabaseFixture : IAsyncLifetime
         await using var connection = new NpgsqlConnection(ConnectionString);
         await connection.OpenAsync();
         await _respawner!.ResetAsync(connection);
+        await new RoleSeeder(Factory.Services.GetRequiredService<IServiceScopeFactory>()).SeedAsync();
     }
 
     public async Task DisposeAsync()

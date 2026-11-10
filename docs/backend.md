@@ -5,7 +5,8 @@
 `src\LibraryBooking.Infrastructure` references Domain and contains the EF Core 10 /
 Npgsql model, extended Guid-keyed ASP.NET Core Identity user, and the CLI-generated
 `Initial` migration. M8 adds the controller-based `LibraryBooking.Api` host and
-repositories. Commands, Identity endpoints/roles, seed data and settlement remain
+repositories. M9 adds Identity authentication, exclusive roles and registration
+grants. Catalog/demo seed data, profiles, booking commands and settlement remain
 later milestones; there are no booking or manual-return endpoints.
 
 ### Configuration and migrations
@@ -46,8 +47,8 @@ Library and booking zone IDs are validated against TZDB on EF saves.
 * All application/Identity tables and columns use snake_case. Explicit
   `branch_libraries`, `book_genres`, and `user_favorite_genres` entities have
   composite primary keys. Identity retains its standard composite keys; a unique
-  user-role index enforces at most one role per user. Assigning Community/Admin
-  and guarding the last admin remain later command responsibilities.
+  user-role index enforces at most one role per user. M9 assigns Community on
+  registration; administrative role reassignment/last-admin guards remain M17.
 * `Instant` maps to `timestamptz`, `LocalDate` to `date`, and `LocalTime` to `time`.
   Identity's inherited `LockoutEnd` remains `DateTimeOffset`/`timestamptz`.
   PostgreSQL temporal columns have microsecond precision; JSON uses NodaTime ISO
@@ -101,13 +102,14 @@ From the repository root, configure the API using process environment variables:
 $env:ConnectionStrings__Default = '<your isolated PostgreSQL application connection string>'
 $env:Cors__AllowedOrigins__0 = 'http://localhost:5173'
 $env:Database__MigrateOnStartup = 'false'
+$env:Auth__CookieSecure = 'None' # Explicit local HTTP development override only.
 $env:Booking__LockTimeoutMs = '5000'
 $env:Booking__LockBatchSize = '1000'
 dotnet run --project src\LibraryBooking.Api -c Release --no-launch-profile -- --urls http://localhost:5080
 # In another terminal:
 Invoke-RestMethod http://localhost:5080/health
 # Stop the host with Ctrl+C, then remove the process settings:
-Remove-Item Env:\ConnectionStrings__Default,Env:\Cors__AllowedOrigins__0,Env:\Database__MigrateOnStartup,Env:\Booking__LockTimeoutMs,Env:\Booking__LockBatchSize -ErrorAction SilentlyContinue
+Remove-Item Env:\ConnectionStrings__Default,Env:\Cors__AllowedOrigins__0,Env:\Database__MigrateOnStartup,Env:\Auth__CookieSecure,Env:\Booking__LockTimeoutMs,Env:\Booking__LockBatchSize -ErrorAction SilentlyContinue
 ```
 
 Alternatively, set API user-secrets and run in Development:
@@ -115,16 +117,20 @@ Alternatively, set API user-secrets and run in Development:
 ```powershell
 dotnet user-secrets set 'ConnectionStrings:Default' '<your isolated PostgreSQL application connection string>' --project src\LibraryBooking.Api
 $env:ASPNETCORE_ENVIRONMENT = 'Development'
+$env:Auth__CookieSecure = 'None' # Local HTTP only.
 dotnet run --project src\LibraryBooking.Api -c Release --no-launch-profile -- --urls http://localhost:5080
-Remove-Item Env:\ASPNETCORE_ENVIRONMENT -ErrorAction SilentlyContinue
+Remove-Item Env:\ASPNETCORE_ENVIRONMENT,Env:\Auth__CookieSecure -ErrorAction SilentlyContinue
 ```
 
 API, Infrastructure's design-time factory and the integration tests intentionally
 have separate user-secrets IDs. Environment variables override user-secrets.
 `Database__MigrateOnStartup=true` opts into applying migrations before serving;
 the default is false and `/health` never creates or migrates schema. Prefer an
-explicit deployment migration step. A missing runtime connection fails clearly
-when the context is resolved (and immediately if startup migration is enabled).
+explicit deployment migration step. M9 always seeds only Community/Admin roles
+after optional migrations and before serving requests. Seeding uses a transaction
+and database-local advisory lock, is idempotent across concurrent hosts, and
+fails startup if connectivity/schema/Identity initialization fails. Thus an
+unmigrated database with migration disabled cannot start the host.
 
 `GET /health` checks PostgreSQL connectivity, returning 200 `{"status":"Healthy"}`.
 An unreachable database returns HTTP 503 ProblemDetails with
@@ -199,3 +205,120 @@ row continues to reference the **original** booking; do not reparent or recharge
 All saves must share one transaction. Refunds on a split reference the split row,
 while the charged outcome points back to the original charge. M7's FK/JSON model
 supports this handoff without implementing the command or duplicating domain policy.
+
+## Authentication (M9)
+
+All API controllers require authentication by default. Exceptions are `/health`,
+`GET /api/auth/antiforgery`, `POST /api/auth/register`, `POST /api/auth/login` and
+`GET /api/auth/demo-accounts`. Unknown routes also receive the fallback auth
+challenge when anonymous. Production contains no role/admin test probes.
+
+| Endpoint | Contract |
+|---|---|
+| `GET /api/auth/antiforgery` | Anonymous or authenticated: sets an HttpOnly antiforgery cookie and returns `{requestToken}`; not cacheable. |
+| `POST /api/auth/register` | `{email,password,name,dateOfBirth,bio?,branchId?,favoriteGenreIds?}`; DOB is ISO `yyyy-MM-dd`. Returns 201 `MeDto`, signs in, Location `/api/auth/me`. |
+| `POST /api/auth/login` | `{email,password}`; returns 200 `MeDto` and signs in, or generic 401 `invalid_credentials`. |
+| `POST /api/auth/logout` | Authenticated, no body; returns 204, deletes the browser cookie and revokes **all sessions for this user**, including copied cookies. |
+| `GET /api/auth/me` | Authenticated: 200 `{id,email,name,roles[]}`. |
+| `GET /api/auth/demo-accounts` | Anonymous, non-cacheable; `[]` in M9 because no demo credentials/accounts exist yet. M10 owns demo configuration/seeding; setting `Demo__ShowCredentials` alone cannot manufacture credentials. |
+
+Registration uses standard Identity email/username normalization, unique email
+validation and its default password policy (minimum 6 characters and digit,
+lowercase, uppercase, non-alphanumeric requirements). Name/DOB/email/password are
+required, DOB cannot be future, and supplied branch/genre IDs must exist. Duplicate
+genre IDs are coalesced. Unknown request fields are rejected, including roles,
+balance, IDs, hashes and security stamps. Clients never assign privileges or funds.
+Identity validation failures return 400 ProblemDetails with `code=validation` and
+`errors`; duplicate normalized usernames are also handled when concurrent inserts
+race. There are no top-up/payment endpoints.
+
+User creation, exclusive Community membership, optional favorites, exactly one
+USD +1000 InitialGrant and Registered history share one database transaction.
+Identity or ledger failures roll back every row; sign-in happens only after commit.
+The existing unique user-role index prevents dual Community/Admin membership.
+No administrator, catalog or demo users are created in M9. Server role assignment
+is authoritative; scoped `ICurrentUser` exposes the validated user ID/role checks.
+Cookie principals and security stamps are revalidated on **every request** so
+logout revocation and server-side role changes take effect immediately (this adds
+Identity database reads). Protected anonymous requests return JSON 401
+`unauthenticated`, role denial JSON 403 `forbidden_role`, never redirects.
+Wrong-password and unknown-user login responses share the same generic message;
+unknown users also perform password-hash verification, without recording the
+attempted email. No custom lockout or persistent-login policy is added.
+
+`user_login_events` records Registered, successful Login, LoginFailed and successful
+Logout using DI `IClock`, the user ID (null for unknown-user failures), connection
+IP and User-Agent (bounded to 512 characters, null when absent). It does not record
+request bodies, attempted passwords/email, Cookie/Authorization headers or tokens.
+Keep EF sensitive-data logging and HTTP body/header logging disabled. Validation
+and antiforgery rejection do not count as credential attempts.
+
+### Cookie configuration and proxy assumptions
+
+Both `LibraryBooking.Auth` and `LibraryBooking.Antiforgery` are HttpOnly,
+host-only, path `/` cookies. Auth is a nonpersistent session cookie; Identity's
+default ticket lifetime/sliding renewal applies. Defaults:
+
+```powershell
+$env:Auth__CookieSameSite = 'Lax' # Strict, Lax or None
+$env:Auth__CookieSecure = 'Always' # Always, SameAsRequest or None
+# Cross-site HTTPS deployment:
+$env:Auth__CookieSameSite = 'None'
+$env:Auth__CookieSecure = 'Always'
+$env:Cors__AllowedOrigins__0 = 'https://your-frontend.example'
+```
+
+`SameSite=None` requires `Secure=Always`; insecure/invalid combinations fail
+startup. Use `Secure=None` **only for explicit local HTTP development**. SameSite
+does not replace antiforgery validation. Prefer same-site HTTPS deployment;
+browsers may still block third-party cookies for cross-site deployments.
+
+Kestrel must see HTTPS in production (terminate TLS at Kestrel, or explicitly
+configure trusted-proxy forwarded-header middleware **before authentication**).
+This host intentionally does not trust arbitrary forwarded headers. TLS termination
+with plain HTTP to Kestrel needs that deployment-specific trusted-proxy setup;
+otherwise Secure=Always antiforgery issuance rejects HTTP. Connection IP history
+is the direct peer unless trusted forwarding is configured. Persist/share
+ASP.NET Data Protection keys securely across production restarts/instances.
+
+### Frontend antiforgery protocol (M21 handoff)
+
+Every unsafe controller request, **including anonymous registration and login**,
+must include an ASP.NET antiforgery cookie plus matching `X-CSRF-TOKEN` header.
+Same-origin `credentials` alone is not protection. Missing, forged, mismatched
+or stale tokens return 400 ProblemDetails `csrf_invalid` without mutation.
+Authorization runs first, so anonymous logout remains 401 rather than a CSRF 400.
+
+1. Fetch `/api/auth/antiforgery` with `credentials: "include"`.
+2. Keep the returned request token in memory; send it as `X-CSRF-TOKEN` with
+   JSON POST/PUT/PATCH/DELETE and `credentials: "include"`.
+3. Fetch a **new token after registration/login/logout**: tokens are bound to
+   the current identity. Never persist auth/antiforgery secrets in localStorage.
+4. On startup call `/api/auth/me` to restore UI state; a 401 means logged out.
+
+Minimal browser client (base is empty for same-origin/Vite proxy):
+
+```javascript
+const base = "";
+async function mutate(path, body) {
+  const tokenResponse = await fetch(`${base}/api/auth/antiforgery`, {
+    credentials: "include", cache: "no-store"
+  });
+  if (!tokenResponse.ok) throw new Error("Cannot obtain antiforgery token");
+  const { requestToken } = await tokenResponse.json();
+  return fetch(`${base}/api${path}`, {
+    method: "POST", credentials: "include",
+    headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": requestToken },
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+}
+// mutate("/auth/register", {email, password, name, dateOfBirth, favoriteGenreIds: []});
+// mutate("/auth/login", {email, password});
+// fetch(`${base}/api/auth/me`, {credentials: "include", cache: "no-store"});
+// mutate("/auth/logout");
+```
+
+For cross-origin clients configure the exact frontend origin, never `*`;
+CORS permits credentials, all methods and the antiforgery header. OPTIONS
+preflights are handled before authentication/antiforgery checks. A permitted
+origin does not bypass token verification.
