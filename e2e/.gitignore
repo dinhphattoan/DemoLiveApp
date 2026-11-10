@@ -1,0 +1,5 @@
+node_modules/
+.api-build/
+playwright-report/
+test-results/
+blob-report/
