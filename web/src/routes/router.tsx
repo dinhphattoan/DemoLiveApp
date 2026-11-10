@@ -37,10 +37,15 @@ function RequireAuth() {
 }
 
 function PublicOnly() {
-  const { status } = useAuth();
+  const { status, user } = useAuth();
+  const location = useLocation();
   if (status === 'loading') return <LoadingPage />;
   if (status === 'error') return <SessionError />;
-  if (status === 'authenticated') return <Navigate to="/roster" replace />;
+  if (status === 'authenticated') {
+    const state: unknown = location.state;
+    const from = typeof state === 'object' && state !== null && 'from' in state && typeof state.from === 'string' && state.from.startsWith('/') ? state.from : '/roster';
+    return <Navigate to={hasRole(user, 'Admin') ? '/admin/finance' : from} replace />;
+  }
   return <Outlet />;
 }
 
