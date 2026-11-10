@@ -461,6 +461,21 @@ dotnet test tests\LibraryBooking.Api.IntegrationTests -c Release --filter 'Fully
 dotnet build src\LibraryBooking.Api\LibraryBooking.Api.csproj -c Release
 ```
 
+## M16 settlement concurrency
+
+`Concurrency/SettlementConcurrencyTests` performs one deterministic PostgreSQL
+lock race per scenario (no stress loop): a read-catch-up settlement holds the
+book lock while a late cancel waits; a cancellation blocked by an external
+book lock maps timeout to 409 and succeeds on retry; the hosted background
+worker runs alongside a read catch-up; and a time edit waits for deadline
+settlement before splitting the charged occurrence. Assertions cover one
+charge, the Late outcome/refund key, and the charged outcome on the split row.
+
+```powershell
+$env:ConnectionStrings__TestAdmin = '<PostgreSQL maintenance/admin connection string>'
+dotnet test tests\LibraryBooking.Api.IntegrationTests -c Release --filter FullyQualifiedName~SettlementConcurrencyTests
+```
+
 Run the focused checks or the complete Release gate:
 
 ```powershell
