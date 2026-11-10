@@ -135,7 +135,7 @@ public sealed class DatabaseFixture : IAsyncLifetime
     public async Task DisposeAsync()
     {
         if (Factory is not null) await Factory.DisposeAsync();
-        NpgsqlConnection.ClearAllPools();
+        ClearOwnedPool();
         if (!_created) return;
         await using var admin = new NpgsqlConnection(_admin);
         await admin.OpenAsync();
@@ -143,7 +143,14 @@ public sealed class DatabaseFixture : IAsyncLifetime
         await using var drop = new NpgsqlCommand($"DROP DATABASE \"{DatabaseName}\" WITH (FORCE)", admin);
         await drop.ExecuteNonQueryAsync();
         _created = false;
-        NpgsqlConnection.ClearAllPools();
+        ClearOwnedPool();
+    }
+
+    private void ClearOwnedPool()
+    {
+        if (ConnectionString is null) return;
+        using var connection = new NpgsqlConnection(ConnectionString);
+        NpgsqlConnection.ClearPool(connection);
     }
 }
 

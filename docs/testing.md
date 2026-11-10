@@ -291,3 +291,91 @@ try {
 M12 concurrency stress cases remain intentionally separate. M11 Release
 verification: **314 passed = 162 domain + 6 infrastructure + 146 integration**,
 zero skipped; solution build has zero warnings/errors.
+
+## M12 deterministic create concurrency
+
+`tests\LibraryBooking.Api.IntegrationTests\Concurrency\CreateConcurrencyTests`
+adds seven real-PostgreSQL cases. Requests go through the actual
+`POST /api/bookings` endpoint, with separate authenticated Community users,
+cookie containers and refreshed antiforgery tokens. No production service,
+repository, exception or transaction is replaced.
+
+* Same book/date with overlapping appointments: one request owns the book's
+  `FOR UPDATE` lock while the other waits on that backend. Only after the
+  wait is observed is the winner released. Exactly one HTTP 201 and one HTTP
+  409 `clash` result; `saved:false`, conflict date and winner reference are
+  checked. The loser must re-read the newly committed booking, not a stale
+  pre-lock view. Exactly one booking and one reference number survive.
+* An independent external transaction holds the real book row. With a
+  factory-local 2,000 ms lock timeout, the blocked create returns HTTP 409
+  `lock_timeout`, leaving bookings and reference sequences empty. Rolling
+  back the holder and retrying saves reference number one.
+* Two multi-book requests submit `[2,1]` and `[1,2]`. A factory-local lock batch
+  size of one forces separate production lock commands. Both independent
+  request contexts/connections must issue `[1]`, then `[2]`, with
+  `ORDER BY id FOR UPDATE` and without `SKIP LOCKED`. The second request is
+  observed blocked on the first book before release. Touching, nonclashing
+  appointments both return 201 (four bookings); overlapping appointments
+  return 201/409 (two bookings, no partial losing save). Owner/book/time
+  consistency and distinct contiguous references are checked.
+* Different books in Asia/Ho_Chi_Minh and Europe/London have the same owner-zone
+  creation date. The first request pauses after allocating its reference but
+  before inserting; the second genuinely waits on the production sequence
+  upsert. Both return 201 with distinct contiguous references and the correct
+  saved time zones.
+* The real creator's rule-set `FOR SHARE` blocks an independent SQL transaction
+  that switches the current version. After release both commit, the booking
+  retains version one's deadline, and version two is current. **Admin PUT HTTP
+  coverage is deferred to M17**, when that endpoint exists; M12 does not
+  introduce a future admin endpoint.
+* An external reverse-order book locker deliberately forms a real two-backend
+  lock cycle with an HTTP create. Both blocking directions are observed.
+  PostgreSQL detects the deadlock, the create maps it to HTTP 409 `deadlock`,
+  all its rows/counters roll back, and retry after external rollback succeeds.
+  Only the external transaction's `deadlock_timeout` is raised to 10 seconds
+  so the API's normal detector acts first; no SQLSTATE is injected.
+
+### Coordination, isolation and cleanup
+
+A **test-only EF command interceptor** records PostgreSQL backend PIDs,
+DbContext IDs, SQL and lock batches. Async completion signals pause the first
+request only after the actual book/rule lock command completes, or before the
+booking insert when the transactional reference allocation already exists.
+Independent observer connections poll `pg_stat_activity` and
+`pg_blocking_pids`, requiring a live `Lock` wait on the expected blocker and SQL
+in the fixture's database. This is server-state polling, not a startup sleep:
+sequential execution, a missing transaction, a missing lock, or reversed
+acquisition order cannot satisfy the assertions. Successful test output includes
+the owned database, wait edges, backend PIDs and per-context lock order.
+
+All signals, requests and polling have 20-second cancellation/deadline bounds.
+`finally` releases gates, cancels and drains pending requests/commands;
+transactions, readers, connections, clients and child HTTP factories are
+disposed. All final database checks use separate contexts and verify no create
+charges/refunds or unexpected reference consumption. The fixture resets/drops
+only its exact `lb_test_<guid>` database; pool cleanup now targets only that
+fixture connection string, never every Npgsql pool in the shared process.
+No helper server or production test hook is added.
+
+Run the new cases repeatedly, then the Release build and complete solution:
+
+```powershell
+$env:ConnectionStrings__TestAdmin = '<PostgreSQL maintenance/admin connection string>'
+try {
+    1..3 | ForEach-Object {
+        dotnet test tests\LibraryBooking.Api.IntegrationTests -c Release --filter FullyQualifiedName~CreateConcurrencyTests
+        if ($LASTEXITCODE) { throw 'Concurrency repeat failed.' }
+    }
+    dotnet build LibraryBooking.slnx -c Release
+    dotnet test LibraryBooking.slnx -c Release --no-build --no-restore
+} finally {
+    Remove-Item Env:\ConnectionStrings__TestAdmin -ErrorAction SilentlyContinue
+}
+```
+
+M12 Release verification: **321 passed = 162 domain + 6 infrastructure +
+153 integration (all 314 prior + 7 new)**, zero failed/skipped. The seven new
+cases pass in three consecutive targeted runs with observed server-side
+blocking; Release build has zero warnings/errors. Each completed run's exact
+owned database and its sessions are absent afterward. No production concurrency
+bug was exposed or production code changed; M13 remains unimplemented.
