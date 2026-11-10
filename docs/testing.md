@@ -423,15 +423,15 @@ Coverage includes:
 Test-only historical/frozen/split fixtures persist actual FK-linked charge ledger
 entries and matching Domain outcomes; moved charges retain their original
 booking ID. These seeds do not expose a production bypass for edits or settlement.
-Finished historical rows use actual returned outcomes; M13's boundary tests
-deliberately leave unsettled Active rows to prove reads do not perform M14/M15
-writes. Whole-row history status remains persisted until those milestones;
-Upcoming/InProgress/Returned chips already derive from the captured clock.
+Finished historical rows use actual returned outcomes. M13's boundary tests
+deliberately leave unsettled Active rows to prove reads were read-only at that
+milestone; M14/M15 tests now cover the synchronous and read-time writes.
+Upcoming/InProgress/Returned chips derive from the injected clock.
 
 ## M14 booking mutations and settlement
 
 `BookingMutationTests` uses isolated PostgreSQL databases and the Testing
-`FakeClock` to exercise the real command routes. It verifies stable booking ID
+adjustable clock to exercise the real command routes. It verifies stable booking ID
 and reference on a same-day time edit, owner-only mutation, deadline settlement
 before late cancellation, exactly one negative charge ledger entry, the charged
 outcome's ledger reference, and a snapshot-policy refund. See `docs/backend.md`
@@ -445,6 +445,21 @@ dotnet build src\LibraryBooking.Api\LibraryBooking.Api.csproj -c Release
 
 The fixture creates and drops only its generated `lb_test_<guid>` database.
 Never point `ConnectionStrings__TestAdmin` at a shared/non-test database.
+
+## M15 settlement background and read catch-up
+
+`SettlementReadTests` advances the Testing-only clock through the antiforgery-
+protected endpoint and verifies detail/history reads persist one charge,
+automatic return at end, and terminal status without a duplicate ledger row.
+`HostTests` starts Production and verifies `/api/testing/clock` returns 404.
+The read tests use no `SKIP LOCKED`; concurrent background behavior and
+idempotency under races are covered by M16.
+
+```powershell
+$env:ConnectionStrings__TestAdmin = '<PostgreSQL maintenance/admin connection string>'
+dotnet test tests\LibraryBooking.Api.IntegrationTests -c Release --filter 'FullyQualifiedName~SettlementReadTests|FullyQualifiedName~HostTests'
+dotnet build src\LibraryBooking.Api\LibraryBooking.Api.csproj -c Release
+```
 
 Run the focused checks or the complete Release gate:
 

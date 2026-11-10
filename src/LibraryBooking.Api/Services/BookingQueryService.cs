@@ -11,7 +11,8 @@ using NodaTime;
 
 namespace LibraryBooking.Api.Services;
 
-public sealed class BookingQueryService(AppDbContext db, ICurrentUser user, IClock clock)
+public sealed class BookingQueryService(
+    AppDbContext db, ICurrentUser user, IClock clock, SettlementCatchUp settlementCatchUp)
 {
     public async Task<Page<BookingSummaryDto>> MineAsync(
         string? status, int skip, int take, CancellationToken token)
@@ -25,7 +26,8 @@ public sealed class BookingQueryService(AppDbContext db, ICurrentUser user, IClo
             "Returned" => BookingStatus.Returned,
             _ => InvalidStatus()
         };
-        // M15 catch-up for this owner belongs here, before status filtering/count/paging.
+        if (user.Id is { } ownerId)
+            await settlementCatchUp.ForOwnerAsync(ownerId, token);
         var query = db.Bookings.AsNoTracking().Where(x => x.CreatedByUserId == user.Id);
         if (selected is { } value) query = query.Where(x => x.Status == value);
         var total = await query.CountAsync(token);
@@ -53,7 +55,7 @@ public sealed class BookingQueryService(AppDbContext db, ICurrentUser user, IClo
     public async Task<BookingDetailDto?> DetailAsync(long id, CancellationToken token)
     {
         if (id <= 0) QueryValidation.Fail("id", "out_of_range");
-        // M15 catch-up for this ID belongs here, before the authoritative re-read.
+        await settlementCatchUp.ForBookingAsync(id, token);
         var row = await db.Bookings.AsNoTracking().Where(x => x.Id == id)
             .Join(db.Books, b => b.BookId, book => book.Id, (b, book) => new { Booking = b, book.Title })
             .Join(db.Users, x => x.Booking.CreatedByUserId, owner => owner.Id,

@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using LibraryBooking.Api.Infrastructure;
 using LibraryBooking.Api.Services;
+using LibraryBooking.Api.Hosted;
 using LibraryBooking.Infrastructure.Entities;
 using LibraryBooking.Infrastructure.Persistence;
 using LibraryBooking.Infrastructure.Repositories;
@@ -56,7 +57,16 @@ builder.Services.AddOptions<AntiforgeryOptions>().Configure<IOptions<AuthOptions
     options.Cookie.SameSite = auth.Value.CookieSameSite;
     options.Cookie.SecurePolicy = auth.Value.CookieSecure;
 });
-builder.Services.AddSingleton<IClock>(SystemClock.Instance);
+if (builder.Environment.IsEnvironment("Testing"))
+{
+    builder.Services.AddSingleton(new AdjustableClock(SystemClock.Instance.GetCurrentInstant()));
+    builder.Services.AddSingleton<IClock>(services => services.GetRequiredService<AdjustableClock>());
+    builder.Services.AddSingleton<IAdjustableClock>(services => services.GetRequiredService<AdjustableClock>());
+}
+else
+{
+    builder.Services.AddSingleton<IClock>(SystemClock.Instance);
+}
 builder.Services.AddDbContext<AppDbContext>(options =>
 {
     var connectionString = builder.Configuration.GetConnectionString("Default");
@@ -77,6 +87,13 @@ builder.Services.AddScoped<IRuleSetLockRepository, RuleSetLockRepository>();
 builder.Services.AddScoped<IReferenceNumberRepository, ReferenceNumberRepository>();
 builder.Services.AddScoped<ReferenceNumberService>();
 builder.Services.AddScoped<SettlementService>();
+builder.Services.AddScoped<SettlementCatchUp>();
+builder.Services.AddOptions<SettlementOptions>()
+    .BindConfiguration("Settlement")
+    .Validate(options => options.IntervalSeconds > 0, "Settlement:IntervalSeconds must be positive.")
+    .Validate(options => options.BatchSize > 0, "Settlement:BatchSize must be positive.")
+    .ValidateOnStart();
+builder.Services.AddHostedService<SettlementBackgroundService>();
 builder.Services.AddScoped<BookingCommandService>();
 builder.Services.AddScoped<RosterService>();
 builder.Services.AddScoped<BookingQueryService>();

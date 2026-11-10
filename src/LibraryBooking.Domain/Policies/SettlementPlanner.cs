@@ -183,6 +183,7 @@ public static class SettlementPlanner
         foreach (var occurrence in occurrences.Value)
         {
             outcomes.TryGetValue(occurrence.Date, out var outcome);
+            if (outcome?.CancelledAt is not null) continue;
             if (occurrence.StartUtc > now && outcome?.ChargedAt is null)
             {
                 var deadline = DeadlineCalculator.Deadline(
@@ -196,6 +197,11 @@ public static class SettlementPlanner
                 {
                     dueInstants.Add(deadline.Value);
                 }
+            }
+            else if (occurrence.StartUtc > now &&
+                     outcome?.ChargedAt is not null && outcome.ReturnedAt is null)
+            {
+                dueInstants.Add(occurrence.EndUtc);
             }
 
             if (occurrence.StartUtc <= now &&

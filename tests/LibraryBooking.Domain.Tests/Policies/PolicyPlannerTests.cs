@@ -535,6 +535,7 @@ public sealed class PolicyPlannerTests
         var charge = Assert.Single(first.Value.Charges);
         Assert.Equal(60m, charge.Amount);
         Assert.Equal(PolicyOperationKind.Charge, charge.Key.Kind);
+        Assert.Equal(I(2026, 11, 17, 15, 0), first.Value.NextDueAt);
         var second = SettlementPlanner.Plan(
             first.Value.UpdatedBooking,
             Array.Empty<RefundDue>(),

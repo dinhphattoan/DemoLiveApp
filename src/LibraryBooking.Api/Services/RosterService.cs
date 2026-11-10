@@ -8,7 +8,8 @@ using NodaTime;
 
 namespace LibraryBooking.Api.Services;
 
-public sealed class RosterService(AppDbContext db, ICurrentUser user, IClock clock)
+public sealed class RosterService(
+    AppDbContext db, ICurrentUser user, IClock clock, SettlementCatchUp settlementCatchUp)
 {
     public async Task<RosterDto> ReadAsync(
         RosterFilter filter, int? libraryId, CancellationToken token)
@@ -69,7 +70,7 @@ public sealed class RosterService(AppDbContext db, ICurrentUser user, IClock clo
         var genres = (await db.BookGenres.AsNoTracking().Where(x => ids.Contains(x.BookId))
             .OrderBy(x => x.GenreTagId).ToArrayAsync(token)).ToLookup(x => x.BookId, x => x.GenreTagId);
 
-        // M15 read catch-up belongs here, for these visible book IDs, before re-reading bookings.
+        await settlementCatchUp.ForBooksAsync(ids, token);
         var now = clock.GetCurrentInstant();
         var min = from ?? now.InUtc().Date.PlusDays(-1);
         var max = to ?? now.InUtc().Date.PlusDays(7);

@@ -7,7 +7,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using NodaTime;
-using NodaTime.Testing;
 using Npgsql;
 using Respawn;
 
@@ -17,13 +16,13 @@ public sealed class ApiFactory(
     string connectionString, bool migrate = false, bool probes = true, bool seedRoles = true,
     string sameSite = "Lax", string secure = "Always", bool showDemo = false,
     bool seedReference = false, bool seedDemo = false,
-    IReadOnlyDictionary<string, string?>? demoPasswords = null) : WebApplicationFactory<Program>
+    IReadOnlyDictionary<string, string?>? demoPasswords = null, string environment = "Testing") : WebApplicationFactory<Program>
 {
-    public FakeClock Clock { get; } = new(Instant.FromUtc(2026, 11, 10, 12, 0));
+    public AdjustableClock Clock { get; } = new(Instant.FromUtc(2026, 11, 10, 12, 0));
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Testing");
+        builder.UseEnvironment(environment);
         builder.ConfigureAppConfiguration((_, configuration) =>
         {
             var settings = new Dictionary<string, string?>
@@ -51,7 +50,9 @@ public sealed class ApiFactory(
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<IClock>();
+            services.RemoveAll<IAdjustableClock>();
             services.AddSingleton<IClock>(Clock);
+            services.AddSingleton<IAdjustableClock>(Clock);
             if (!seedRoles)
             {
                 var seeder = services.Single(service => service.ImplementationType == typeof(RoleSeeder));
@@ -122,7 +123,7 @@ public sealed class DatabaseFixture : IAsyncLifetime
         }
     }
 
-    public AppDbContext CreateContext() => new(Options, new FakeClock(Instant.FromUtc(2026, 11, 10, 12, 0)));
+    public AppDbContext CreateContext() => new(Options, new AdjustableClock(Instant.FromUtc(2026, 11, 10, 12, 0)));
 
     public async Task ResetAsync()
     {

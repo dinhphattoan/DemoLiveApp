@@ -15,7 +15,8 @@ public sealed class HostTests(DatabaseFixture fixture) : DatabaseTest(fixture)
     [Fact]
     public async Task Health_checks_real_postgres_and_production_exposes_no_test_or_identity_endpoints()
     {
-        await using var production = new ApiFactory(Fixture.ConnectionString, probes: false);
+        await using var production = new ApiFactory(
+            Fixture.ConnectionString, probes: false, environment: "Production");
         using var client = production.CreateClient();
         using var response = await client.GetAsync("/health");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -29,6 +30,7 @@ public sealed class HostTests(DatabaseFixture fixture) : DatabaseTest(fixture)
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IReferenceNumberRepository>());
         Assert.False(await scope.ServiceProvider.GetRequiredService<AppDbContext>().Users.AnyAsync());
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/auth/login")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/testing/clock")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/_probe/clock")).StatusCode);
         var routes = production.Services.GetRequiredService<Microsoft.AspNetCore.Routing.EndpointDataSource>()
             .Endpoints.OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>()

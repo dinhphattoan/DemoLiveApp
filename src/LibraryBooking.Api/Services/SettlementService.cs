@@ -8,6 +8,12 @@ using NodaTime;
 
 namespace LibraryBooking.Api.Services;
 
+public enum SettlementRunMode
+{
+    ReadCatchUp,
+    Background
+}
+
 public sealed class SettlementService(
     AppDbContext db,
     IUnitOfWork unitOfWork,
@@ -110,7 +116,8 @@ public sealed class SettlementService(
     }
 
     public async Task<int> SettleAsync(
-        IEnumerable<long> bookingIds, CancellationToken cancellationToken = default)
+        IEnumerable<long> bookingIds, SettlementRunMode mode,
+        CancellationToken cancellationToken = default)
     {
         var completed = 0;
         foreach (var id in bookingIds.Where(id => id > 0).Distinct().Order())
@@ -129,7 +136,8 @@ public sealed class SettlementService(
                     continue;
                 }
 
-                var lockedBooks = await bookLocks.LockBooksAsync([bookId.Value], skipLocked: true,
+                var lockedBooks = await bookLocks.LockBooksAsync([bookId.Value],
+                    skipLocked: mode == SettlementRunMode.Background,
                     cancellationToken);
                 if (lockedBooks.Count == 0)
                 {
@@ -138,7 +146,7 @@ public sealed class SettlementService(
                 }
 
                 var booking = await db.Bookings.FromSqlInterpolated(
-                        $"SELECT * FROM bookings WHERE id = {id} FOR UPDATE")
+                        $"SELECT b.*, b.xmin FROM bookings b WHERE b.id = {id} FOR UPDATE")
                     .SingleOrDefaultAsync(cancellationToken);
                 if (booking is null)
                 {
@@ -158,7 +166,13 @@ public sealed class SettlementService(
             catch (Exception exception)
             {
                 await unitOfWork.RollbackAsync(CancellationToken.None);
-                logger.LogWarning(exception, "Settlement failed for booking {BookingId}; it will be retried.", id);
+                if (mode == SettlementRunMode.ReadCatchUp)
+                {
+                    logger.LogError(exception,
+                        "Read-time settlement failed for booking {BookingId}; the read will not return stale success.", id);
+                    throw;
+                }
+                logger.LogWarning(exception, "Background settlement failed for booking {BookingId}; it will be retried.", id);
             }
         }
 

@@ -693,4 +693,27 @@ source suppresses that date. Split children cannot be edited but can be
 cancelled. Cancellation does not clash-check. Before-deadline cancellations
 are free; late cancellations settle the charge and apply the booking's
 original refund policy. Whole cancellation preserves status precedence for
-an in-progress occurrence. Reads do not yet catch up settlements (M15).
+an in-progress occurrence.
+
+## Background and read-time settlement (M15)
+
+The hosted `SettlementBackgroundService` polls bounded batches configured with
+`Settlement:IntervalSeconds` (default 30) and `Settlement:BatchSize` (default
+100). It selects due Active bookings and due InProgress refunds, then uses
+per-booking transactions with book-before-booking locks and `SKIP LOCKED`.
+Busy/background-failed rows are logged and retried on later ticks. Ledger
+uniqueness and refund keys make repeated ticks idempotent.
+
+Roster reads catch up due bookings for visible books; own-history and detail
+reads catch up the authenticated owner's or requested booking's due rows.
+Read catch-up uses the same book-before-booking order **without `SKIP LOCKED`**:
+it waits for a concurrent command/settlement rather than returning a stale
+success, and propagates settlement errors through sanitized API errors.
+Roster occurrence state still derives from the injected clock.
+
+In the `Testing` environment only, `GET /api/testing/clock` returns
+`{now:Instant}`. `POST /api/testing/clock` accepts exactly one of
+`{now:Instant}` or `{advance:Duration}`; advance accepts ISO-8601 duration
+strings (for example `PT2H`) or a numeric number of seconds. POST requests need
+the standard antiforgery token. Production and other environments return 404;
+the adjustable clock is not registered outside Testing.
