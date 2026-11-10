@@ -1,5 +1,30 @@
 # Frontend
 
-Frontend (`web\`): Vite + React + TypeScript + MUI client. Owned by the frontend lane.
+The browser application lives in `web/` and uses React, TypeScript, Vite,
+React Router and MUI.
 
-_To be filled in by later milestones._
+## Local development
+
+From the repository root:
+
+```powershell
+npm --prefix web install
+npm --prefix web run dev
+```
+
+By default, Vite proxies `/api` to `http://localhost:5080`; run the API at that
+address. For a separately hosted API, set `VITE_API_BASE_URL` to its origin
+(without an `/api` suffix) before starting Vite. Cross-origin deployments must
+also configure the API's exact allowed origin, credentialed CORS, cookie
+SameSite/Secure settings and HTTPS as described in `backend.md`.
+
+The typed fetch client in `src/api/client.ts` sends cookies, disables caching
+for API responses, obtains a fresh antiforgery request token for each unsafe
+request and attaches `X-CSRF-TOKEN`. Tokens stay in memory and are never saved
+to browser storage. API ProblemDetails are raised as `ApiError`, including
+status, code, field errors, clash conflicts and deadline dates.
+
+The application theme and global styles are in `src/theme` and `src/styles.css`.
+`npm run build` performs strict TypeScript checking followed by the Vite
+production build; `npm run lint` and `npm run test -- --run` run lint and
+one-shot Vitest checks.
