@@ -7,8 +7,9 @@ Npgsql model, extended Guid-keyed ASP.NET Core Identity user, and the CLI-genera
 `Initial` migration. M8 adds the controller-based `LibraryBooking.Api` host and
 repositories. M9 adds Identity authentication, exclusive roles and registration
 grants. M10 adds catalog/demo seed data and profiles. M11 adds booking preview,
-creation and active-rule endpoints; later milestones add booking queries, edits
-and settlement. There is no manual-return endpoint.
+creation and active-rule endpoints. M13 adds roster, booking detail and own-history
+queries; edits and persisted settlement remain later milestones. There is no
+manual-return endpoint.
 
 ### Configuration and migrations
 
@@ -462,7 +463,7 @@ emails, profiles or Identity data. GETs do not require a CSRF token.
 
 `BookDto` is
 `{id,title,author,version,libraryId,libraryName,timeZoneId,hourlyPrice,genreIds,genres:GenreDto[]}`.
-Prices are decimal demo USD; no M11 price/rule snapshot preview is implemented.
+Prices are decimal demo USD; M11 preview/create uses locked snapshot terms.
 `Page<T>` is `{items:T[],total,skip,take,hasMore,nextSkip}`. The default page is 30;
 `skip>=0`, `1<=take<=100`. This bounds a **page**, not the matching collection.
 `total` counts all matches before paging, `hasMore` compares the actual returned
@@ -514,4 +515,145 @@ Profile responses are `no-store`. PUT requires the same credentialed cookie plus
 fresh `X-CSRF-TOKEN` protocol as auth POSTs (set `method:"PUT"` in the example
 client). Anonymous requests return 401 before CSRF, invalid/missing tokens return
 400 `csrf_invalid`; role-protected endpoints elsewhere retain 403
-`forbidden_role`. Neither price preview nor any booking/M11 commands ship here.
+`forbidden_role`. Booking preview/create is documented separately below.
+
+## M13 roster, detail and own-history queries
+
+These are authenticated, `no-store` GETs for **both** roles, without CSRF tokens.
+They never write bookings, outcomes, ledger entries, refunds or reference counters.
+The existing Community-only restrictions on preview/create/active-rule routes are
+unchanged. No edit, cancel, settlement or manual-return endpoint is added by M13.
+
+| Endpoint | Response |
+|---|---|
+| `GET /api/roster?branchIds=&libraryIds=&genreIds=&ref=&from=&to=&skip=0&take=30` | `{sections:LibrarySectionDto[]}` |
+| `GET /api/roster/libraries/{libraryId}?…&skip=30&take=30` | One `LibrarySectionDto`; 404 when the library is absent or excluded by library/branch filters. |
+| `GET /api/bookings/{id}` | Whole `BookingDetailDto`, not an occurrence; 404 for an unknown positive ID. |
+| `GET /api/bookings/mine?status=All&skip=0&take=30` | `Page<BookingSummaryDto>` for the authenticated owner exclusively. |
+
+### Roster filtering, dates and paging
+
+Repeated ID keys, OR within a group, AND between groups, and validation rules
+match the catalog endpoints. With no library selection, selected branches choose
+their union of libraries; with neither, **all** libraries are included. Explicit
+library selection is intersected with the selected branches. There is one section
+per eligible library, including sections with zero matching books. Genre and
+reference filters narrow books, not section visibility.
+
+`ref` is a trimmed, case-insensitive, literal **prefix** of a booking reference
+(maximum 20 characters; blank means no reference filter). A nonblank reference
+filter requires a matching booking for a book and shows only matching bookings'
+chips. That existence match is independent of the date window: the matched book
+still appears with no chips when its matching booking is outside the window.
+Without a reference filter, books with **no bookings at all** are included.
+Different book IDs remain different rows, even with identical titles. M2M filters
+use existence predicates, so shared libraries/multiple genres never multiply rows.
+
+Supply `from` and `to` **together**, as ISO `yyyy-MM-dd` calendar dates. Both ends
+are inclusive; one date is valid, and at most **31 calendar dates** are allowed
+(`to-from <= 30`). Past windows are allowed for historical/frozen occurrences.
+Explicit date labels apply unchanged in every booking's snapshotted owner zone;
+they are not viewer-zone instants. With neither supplied, each booking uses
+**today through today+6 in its own snapshot IANA zone** at the captured `IClock`
+instant. Libraries across the date line can therefore have different default
+date labels. Later library-zone/name changes do not rewrite booking snapshots.
+Library-section metadata describes the current library; detail metadata describes
+the booking's original snapshot. Viewer timezone headers do not affect either.
+
+Paging applies to **books independently within each section**, never to chips:
+default 30, `skip>=0`, `1<=take<=100`. Library and book ordering is ascending ID.
+`totalBooks` counts filtered books before paging, and `hasMore` compares the actual
+page with that total. The per-library route supports See more without reloading
+other sections. Skips beyond total return an empty books array and `hasMore=false`.
+No matching-book or selected-book cap is introduced.
+
+```text
+LibrarySectionDto {
+  libraryId, libraryName, timeZoneId, totalBooks, hasMore,
+  books: [{ bookId, title, genreIds: int[], entries: [{
+    bookingId, referenceNumber, date, startTime, endTime,
+    isMine, ownerName, state: Upcoming|InProgress|Returned
+  }] }]
+}
+```
+
+Entries are ordered by date, start time, then booking ID. `isMine` supports the
+BookedByMe/BookedByOther legend; `ownerName` is null for mine and the allowed name
+for others. No email, price, charge, refund or raw outcome is in a roster entry.
+
+All recurrence/removal/frozen/moved/effective-cutoff decisions use the **same
+Domain Expander** as clash checking. Frozen occurrences use their stored times
+and instants, including dates outside an edited period; moved stubs generate no
+chip, while their actual split rows do. Removed/cancelled dates and unstarted
+dates removed by whole cancellation do not occupy the roster. Already-held
+historical occurrences can still show Returned chips, including after a
+whole cancellation; this is history, not a reservation of a future date.
+`now < start` is Upcoming, `start <= now < end` is InProgress, and `now >= end`
+is Returned. No manual return is needed.
+
+Book paging/counting is server-side. Book genres and candidate bookings/owner
+names are loaded in batches for the **visible book page**, not one query per
+library/book. Candidate SQL intersects the requested period **or frozen JSONB
+dates**, so moved-period history is not lost and unrelated old history is not
+expanded. Each roster expansion is bounded by the requested window.
+
+### Whole-row detail and visibility
+
+```text
+BookingDetailDto {
+  id, referenceNumber, bookId, bookTitle, libraryId, libraryName, timeZoneId,
+  startTime, endTime, schedule, removedDates, effectiveFrom,
+  status: Active|Cancelled|Returned, cancelledAt, remark, createdAt,
+  owner: {id,name}, isMine,
+  terms?, occurrencePrice?,
+  nextOccurrences: [{date,startTime,endTime,startUtc,endUtc,deadlineUtc,state,charged?}],
+  outcomes?, isEditable,
+  splitFrom: {id,referenceNumber}|null,
+  splitInto: [{id,referenceNumber,date}]
+}
+```
+
+Only the owner receives `terms`, `occurrencePrice`, raw `outcomes` and the
+per-occurrence `charged` flag; those properties are **omitted**, not serialized
+with private values, for everyone else (including non-owner Admins).
+`terms` contains the original rule-set version, deadline/refund policy and
+currency, never current catalog/rule values. Raw outcomes are ordered by date.
+All readers get only the allowed owner ID/name, never email/Identity fields.
+Split links are fetched from actual parent/child rows and expose only IDs,
+references and the child's date, not outcomes or financial details.
+`isEditable` requires the current Community owner, Active status and no
+`splitFromBookingId`. Admins and other owners are always read-only; charged fixed
+split rows are never editable. This flag does not introduce edit endpoints.
+
+`nextOccurrences` has at most ten not-yet-ended occurrences, including in-progress
+ones, in owner-date order. Expansion starts at owner today, uses bounded 31-date
+chunks and stops after ten; it never expands the booking's entire past history.
+Dates/times, schedule and removed dates still describe the **whole original row**.
+There is no occurrence-ID detail endpoint or manual-return action.
+
+### Own history and settlement integration boundary
+
+`BookingSummaryDto` contains
+`{id,referenceNumber,bookId,bookTitle,libraryId,libraryName,timeZoneId,startTime,endTime,schedule,status,createdAt,splitFrom}`.
+History accepts exactly `Active`, `Cancelled`, `Returned`, or `All` (default);
+**Completed is invalid**. It filters on the stored three-value booking status,
+orders by `createdAt DESC,id DESC`, then pages in SQL. Total/hasMore/nextSkip have
+the same meaning as catalog pages. Empty history is
+`{items:[],total:0,skip:0,take:30,hasMore:false,nextSkip:null}`.
+The owner scope always comes from Identity; supplied `userId`, `ownerId` or other
+unrecognized identifiers cannot change it. Admin history is still self-only.
+
+M13 projects **occurrence** state from the clock; it does not pretend to have
+persisted settlement. Whole-row status and owner outcomes remain the stored
+values until synchronous settlement (M14) and read/background catch-up (M15)
+exist. In particular a stale Active row can already have a Returned roster chip.
+The read services mark explicit catch-up insertion points: visible book IDs
+before roster booking reload, current owner before history status/count/page,
+and requested booking ID before detail reload. There is no fake/no-op settlement
+service and no financial write on GET in this milestone.
+
+Malformed filters, dates, partial/inverted/over-31-date windows, unknown filter
+IDs, invalid status and invalid numeric/range paging return structured 400
+`ValidationProblemDetails` (`code=validation`, field-keyed `errors`). Numeric
+binding overflow also returns 400. Anonymous callers receive 401 before query
+execution; GETs require no antiforgery header.

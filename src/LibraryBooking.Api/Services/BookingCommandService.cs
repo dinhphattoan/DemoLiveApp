@@ -11,6 +11,7 @@ using LibraryBooking.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using NodaTime;
+using static LibraryBooking.Api.Services.BookingMapping;
 
 namespace LibraryBooking.Api.Services;
 
@@ -287,41 +288,6 @@ public sealed class BookingCommandService(
         if (rows.Count != ids.Length) throw new BookingNotFoundException();
         return rows.OrderBy(item => item.Book.Id).ToList();
     }
-
-    private static BookingState ToState(Booking booking, string ownerName) => new(
-        booking.Id,
-        booking.BookId,
-        booking.ReferenceNumber,
-        ownerName,
-        booking.Status,
-        ResolveZone(booking.TimeZoneId),
-        new AppointmentTime(booking.StartTime, booking.EndTime),
-        RuleFrom(booking),
-        booking.RemovedDates.ToHashSet(),
-        booking.OccurrenceOutcomes.ToArray(),
-        booking.EffectiveFrom,
-        booking.CancelledAt,
-        new BookingTermsSnapshot(booking.HourlyPrice, booking.Currency,
-            new RuleSetSnapshot(booking.RuleSetVersionId, booking.CancellationDeadlineMinutes,
-                booking.RefundMode, booking.RefundPercent, booking.RefundCompletionHours)),
-        booking.SplitFromBookingId);
-
-    private static ScheduleRule RuleFrom(Booking booking) => new(
-        booking.ScheduleType, booking.PeriodStart, booking.PeriodEnd, booking.RecurrenceInterval,
-        booking.RecurrenceEvery,
-        booking.RecurrenceWeekdays?.Select(value => (IsoDayOfWeek)value).ToHashSet(),
-        booking.RecurrenceDayOfMonth);
-
-    private static ScheduleDto MapSchedule(Booking booking) => new()
-    {
-        Type = booking.ScheduleType,
-        PeriodStart = booking.PeriodStart,
-        PeriodEnd = booking.PeriodEnd,
-        Interval = booking.RecurrenceInterval,
-        Every = booking.RecurrenceEvery,
-        Weekdays = booking.RecurrenceWeekdays,
-        DayOfMonth = booking.RecurrenceDayOfMonth
-    };
 
     private static TermsDto MapTerms(BookingRuleSet rules) => new(
         rules.Id, rules.CancellationDeadlineMinutes, rules.RefundMode,

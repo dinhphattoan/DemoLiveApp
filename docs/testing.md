@@ -379,3 +379,72 @@ cases pass in three consecutive targeted runs with observed server-side
 blocking; Release build has zero warnings/errors. Each completed run's exact
 owned database and its sessions are absent afterward. No production concurrency
 bug was exposed or production code changed; M13 remains unimplemented.
+
+## M13 roster, detail and current-owner history
+
+`BookingQueryTests` adds **61 real-PG integration cases** through the production
+controllers/services and the existing owned-database fixture. No new packages,
+fake database, production test switches, settlement service or edit endpoints
+are introduced. M13 supersedes the earlier "unimplemented" milestone note above.
+
+Coverage includes:
+
+* Exact roster section/book/entry shapes, all eligible libraries including empty
+  sections, books without bookings, multiple occurrences within a book row,
+  distinct same-title books, page size 30 per library, totalBooks/hasMore,
+  deterministic See more, and skips beyond total.
+* OR within branch/library/genre selections, AND between groups, default branch
+  libraries, incompatible selections, deduplicated M2M matches, literal
+  case-insensitive reference prefixes, reference AND genre/library/date behavior,
+  and empty sections after filtering.
+* Current-owner versus other-owner/Admin views; allowed names, no emails, no
+  financial/outcome properties for non-owners, omitted charged flags,
+  owner-only snapshot terms, and Admin read-only even on an owned historical row.
+  Login helpers deliberately remove the CSRF header before every query.
+* Removed dates, whole cancellation with a held in-progress occurrence,
+  historical Returned chips versus nonoccupying rules, current-owner history
+  retention, and automatic occurrence status at start/end equality and immediately
+  before/after. Re-reads prove GETs leave status/outcomes/xmin/ledger/refunds intact.
+* Weekly anchored two-week phases, inclusive 31-date windows, monthly day 31 and
+  missing months; frozen old times both on the edited rule's date and outside
+  its new period; effective cutoffs; real moved/split rows with one original
+  charge and safe bidirectional detail/history links; fixed split noneditability.
+* Snapshotted owner IANA zones despite later library rename/zone changes and a
+  viewer-zone header; independent default owner calendars across the date line;
+  original snapshot metadata and UTC/deadline values.
+* Whole-row detail (not an occurrence query), at most ten next occurrences,
+  sorted removals, stable owner-only history pages/status filters, tied creation
+  timestamps resolved by ID, no duplicated IDs across pages, empty history,
+  nonexistent details, and supplied owner/user IDs unable to alter the owner scope.
+* Structured 400 for malformed/overflowing numeric bindings, unknown/nonpositive
+  filter IDs, invalid/partial/inverted/too-long dates, paging, overlong references
+  and unsupported statuses (including Completed); 401 on all anonymous read routes.
+
+Test-only historical/frozen/split fixtures persist actual FK-linked charge ledger
+entries and matching Domain outcomes; moved charges retain their original
+booking ID. These seeds do not expose a production bypass for edits or settlement.
+Finished historical rows use actual returned outcomes; M13's boundary tests
+deliberately leave unsettled Active rows to prove reads do not perform M14/M15
+writes. Whole-row history status remains persisted until those milestones;
+Upcoming/InProgress/Returned chips already derive from the captured clock.
+
+Run the focused checks or the complete Release gate:
+
+```powershell
+$env:ConnectionStrings__TestAdmin = '<PostgreSQL maintenance/admin connection string>'
+try {
+    dotnet test tests\LibraryBooking.Api.IntegrationTests -c Release --filter FullyQualifiedName~BookingQueryTests
+    dotnet build LibraryBooking.slnx -c Release
+    dotnet test LibraryBooking.slnx -c Release --no-build --no-restore
+} finally {
+    Remove-Item Env:\ConnectionStrings__TestAdmin -ErrorAction SilentlyContinue
+}
+```
+
+M13 Release verification: **382 passed = 162 domain + 6 infrastructure +
+214 integration (all 321 prior + 61 new overall)**, zero failed/skipped. Release
+build has zero warnings/errors. The unchanged fixture disposes contexts/factories
+and clears only its owned pool before dropping its exact generated
+`lb_test_<guid>` database; a read-only PostgreSQL catalog/session check after the
+full run found zero remaining test databases/sessions. No shared database was
+reset/deleted, credentials persisted, helper server left running, or README edited.

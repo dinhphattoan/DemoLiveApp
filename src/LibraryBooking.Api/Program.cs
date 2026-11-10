@@ -77,6 +77,8 @@ builder.Services.AddScoped<IRuleSetLockRepository, RuleSetLockRepository>();
 builder.Services.AddScoped<IReferenceNumberRepository, ReferenceNumberRepository>();
 builder.Services.AddScoped<ReferenceNumberService>();
 builder.Services.AddScoped<BookingCommandService>();
+builder.Services.AddScoped<RosterService>();
+builder.Services.AddScoped<BookingQueryService>();
 builder.Services.AddControllers(options => options.Filters.Add<AntiforgeryFilter>())
     .ConfigureApiBehaviorOptions(options => options.InvalidModelStateResponseFactory = context =>
     {

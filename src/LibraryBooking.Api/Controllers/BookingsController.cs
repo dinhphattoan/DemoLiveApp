@@ -7,11 +7,21 @@ using Microsoft.AspNetCore.Mvc;
 namespace LibraryBooking.Api.Controllers;
 
 [ApiController]
-[Authorize(Roles = ApplicationRoles.Community)]
+[Authorize]
 [Route("api/bookings")]
-public sealed class BookingsController(BookingCommandService commands) : ControllerBase
+public sealed class BookingsController(BookingCommandService commands, BookingQueryService queries) : QueryControllerBase
 {
+    [HttpGet("mine")]
+    public Task<IActionResult> Mine(CancellationToken cancellationToken,
+        [FromQuery] string? status = null, [FromQuery] int skip = 0, [FromQuery] int take = 30) =>
+        Query(async () => await queries.MineAsync(status, skip, take, cancellationToken));
+
+    [HttpGet("{id:long}")]
+    public Task<IActionResult> Detail(long id, CancellationToken cancellationToken) =>
+        Query(async () => await queries.DetailAsync(id, cancellationToken));
+
     [HttpPost("preview")]
+    [Authorize(Roles = ApplicationRoles.Community)]
     public async Task<IActionResult> Preview(
         CreateBookingRequest request, CancellationToken cancellationToken)
     {
@@ -27,6 +37,7 @@ public sealed class BookingsController(BookingCommandService commands) : Control
     }
 
     [HttpPost]
+    [Authorize(Roles = ApplicationRoles.Community)]
     public async Task<IActionResult> Create(
         CreateBookingRequest request, CancellationToken cancellationToken)
     {
@@ -67,6 +78,7 @@ public sealed class BookingsController(BookingCommandService commands) : Control
     }
 
     [HttpGet("active-rules")]
+    [Authorize(Roles = ApplicationRoles.Community)]
     public async Task<IActionResult> ActiveRules(
         [FromQuery] int[] bookIds, CancellationToken cancellationToken)
     {
@@ -82,6 +94,7 @@ public sealed class BookingsController(BookingCommandService commands) : Control
     }
 
     [HttpPost("active-rules/query")]
+    [Authorize(Roles = ApplicationRoles.Community)]
     public async Task<IActionResult> ActiveRulesQuery(
         [FromBody] ActiveRulesQuery request, CancellationToken cancellationToken)
     {
