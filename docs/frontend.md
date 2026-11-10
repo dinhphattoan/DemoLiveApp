@@ -75,3 +75,14 @@ The panel preserves the source reference, warns before charged dates split into
 fixed bookings, and links between source and split references. Late cancellation
 warnings use the server-provided deadline; return is automatic and has no UI
 action.
+
+The profile page loads `/profile`, branches and genres together. It edits only
+name, date of birth, bio, preferred branch and favorite genres; email, age and
+account timestamps remain read-only. Saves use credentialed `PUT /profile` and
+surface the API's field-level validation.
+
+History reads the authenticated owner's paged `/bookings/mine` results. The
+Active, Cancelled, Returned and All filters live in the `status` query parameter;
+pages load 30 booking rules at a time. Completed is not a booking status. Each
+row shows the original recurrence, library time zone, status and split-from
+reference, and opens its whole-rule detail panel.

@@ -5,6 +5,8 @@ import { LoginPage, RegisterPage } from '../auth/pages';
 import { hasRole, useAuth } from '../auth/auth';
 import { AppShell } from '../components/AppShell';
 import { RosterPage } from '../pages/roster/RosterPage';
+import { HistoryPage } from '../pages/history/HistoryPage';
+import { ProfilePage } from '../pages/profile/ProfilePage';
 import { CreateBookingRoute } from '../features/booking-create/CreateBookingRoute';
 import { BookingDetailRoute } from '../features/booking-detail/BookingDetailRoute';
 
@@ -95,8 +97,8 @@ export const router = createBrowserRouter([
             ],
           },
           { path: '/roster/bookings/:bookingId', element: <BookingDetailRoute /> },
-          { path: '/history', element: <FeaturePage title="Booking history" description="Track the status of your bookings and their upcoming visits." /> },
-          { path: '/profile', element: <FeaturePage title="Your profile" description="Keep your account and library preferences up to date." /> },
+          { path: '/history', element: <HistoryPage /> },
+          { path: '/profile', element: <ProfilePage /> },
           {
             element: <AdminOnly />,
             children: [
