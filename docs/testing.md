@@ -33,6 +33,18 @@ empty-expansion error preservation, missing inputs, deadline underflow/negative
 values, decimal overflow, invariant reference formatting, sequence limits and
 the shared clock's expansion/effective-cutoff behavior around DST.
 
+M6 policy tests cover future-only time/schedule edits and single/recurrence
+switches, same-day frozen outcomes, retained/cleared removals, all-date clash
+reporting and rollback on rejection. Split handoff tests verify charged outcome
+and snapshot retention, moved-date suppression, real-ID materialization guards,
+fixed split rows, and late cancellation without a second charge. Cancellation
+and settlement tests cover deadline equality, free versus late cancellation,
+half-up and zero refunds, elapsed refund completion, operation-key
+idempotency, exact automatic-return boundaries, whole-cancel precedence,
+fully-removed rules, finished series and DST resolution. These are pure planner
+tests; transaction isolation, ID/reference allocation, ledger linking and
+concurrent idempotency enforcement belong to later backend milestones.
+
 Build all projects in the solution with:
 
 ```powershell

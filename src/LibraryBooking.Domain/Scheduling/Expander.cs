@@ -73,7 +73,8 @@ public static class Expander
 
     public static Result<IReadOnlyList<LocalDate>> Generated(
         BookingState? state,
-        DateInterval? window = null)
+        DateInterval? window = null,
+        IReadOnlySet<LocalDate>? pendingMovedDates = null)
     {
         if (state is null)
         {
@@ -118,6 +119,11 @@ public static class Expander
             {
                 movedDates.Add(outcome.Date);
             }
+        }
+
+        if (pendingMovedDates is not null)
+        {
+            movedDates.UnionWith(pendingMovedDates);
         }
 
         if (state.EffectiveFrom is null)
@@ -165,7 +171,8 @@ public static class Expander
 
     public static Result<IReadOnlyList<Occurrence>> Occurrences(
         BookingState? state,
-        DateInterval? window = null)
+        DateInterval? window = null,
+        IReadOnlySet<LocalDate>? pendingMovedDates = null)
     {
         if (state is null)
         {
@@ -204,7 +211,7 @@ public static class Expander
                     "There can be only one occurrence outcome per date.")]);
         }
 
-        var generated = Generated(state, window);
+        var generated = Generated(state, window, pendingMovedDates);
         if (generated.IsFailure)
         {
             return Result<IReadOnlyList<Occurrence>>.Failure(generated.Errors);
