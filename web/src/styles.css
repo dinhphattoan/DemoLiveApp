@@ -209,6 +209,67 @@ textarea {
   background: #e5f2ef;
 }
 
+.page-heading-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.roster-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.library-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 22px 24px 18px;
+  border-bottom: 1px solid #e8eeeb;
+}
+
+.roster-book-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 0.72fr) minmax(0, 1.6fr);
+  gap: 18px;
+  padding: 18px 24px;
+  border-bottom: 1px solid #edf1ef;
+}
+
+.roster-book-row:last-child {
+  border-bottom: 0;
+}
+
+.roster-book-info {
+  min-width: 0;
+}
+
+.roster-occurrences {
+  align-content: flex-start;
+  min-width: 0;
+}
+
+.occurrence-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.roster-empty {
+  padding: 30px 24px;
+  text-align: center;
+}
+
+.see-more {
+  display: flex;
+  justify-content: center;
+  padding: 10px;
+  border-top: 1px solid #edf1ef;
+}
+
 @media (max-width: 900px) {
   .auth-layout { grid-template-columns: 1fr; }
   .auth-page { min-height: 300px; padding: 24px; }
@@ -217,6 +278,8 @@ textarea {
   .auth-illustration { display: none; }
   .auth-form-side { padding: 24px 16px; }
   .auth-brand { margin-bottom: 18px; }
+  .roster-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .roster-book-row { grid-template-columns: 1fr; gap: 12px; }
 }
 
 @media (max-width: 600px) {
@@ -227,4 +290,7 @@ textarea {
   .app-toolbar { padding: 0 10px !important; }
   .global-create { margin-right: 8px !important; padding: 7px 10px !important; }
   .global-create .MuiButton-startIcon { margin-right: 4px; }
+  .roster-filter-grid { grid-template-columns: 1fr; }
+  .library-heading { padding: 18px 16px 14px; }
+  .roster-book-row { padding: 16px; }
 }

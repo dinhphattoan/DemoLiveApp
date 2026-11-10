@@ -4,6 +4,7 @@ import { AdminPanelSettingsOutlined, AutoStoriesRounded } from '@mui/icons-mater
 import { LoginPage, RegisterPage } from '../auth/pages';
 import { hasRole, useAuth } from '../auth/auth';
 import { AppShell } from '../components/AppShell';
+import { RosterPage } from '../pages/roster/RosterPage';
 
 function LoadingPage() {
   return <Box className="center-state"><CircularProgress /><Typography color="text.secondary">Checking your account…</Typography></Box>;
@@ -83,7 +84,7 @@ export const router = createBrowserRouter([
         element: <AppShell />,
         children: [
           { path: '/', element: <Navigate to="/roster" replace /> },
-          { path: '/roster', element: <FeaturePage title="Library roster" description="Browse book availability across your libraries and reserve the time that works for you." /> },
+          { path: '/roster', element: <RosterPage /> },
           {
             element: <CommunityOnly />,
             children: [

@@ -44,3 +44,12 @@ appropriate for the signed-in role. Its single Create Booking action is at the
 top-left and only appears for Community accounts. `/auth/me` restores the
 session; only a 401 is treated as signed out, while API failures remain visible
 and retryable.
+
+The roster stores repeated `branch`, `library` and `genre` IDs plus `ref`,
+`from` and `to` in the URL. It translates those filters to the backend's
+repeated `branchIds`, `libraryIds` and `genreIds` query keys. Branch selections
+narrow library options; OR-within/AND-between matching remains authoritative
+on the server. The visible inclusive date window defaults to seven days and
+cannot exceed 31 days. Library sections load 30 books at a time; each
+See more action requests only that section's next page. Refresh and stale
+request cancellation use the live roster API.
