@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <UserSecretsId>LibraryBooking.Api.Development</UserSecretsId>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\LibraryBooking.Domain\LibraryBooking.Domain.csproj" />
+    <ProjectReference Include="..\LibraryBooking.Infrastructure\LibraryBooking.Infrastructure.csproj" />
+    <PackageReference Include="NodaTime.Serialization.SystemTextJson" />
+  </ItemGroup>
+</Project>

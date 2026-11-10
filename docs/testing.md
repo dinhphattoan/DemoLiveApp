@@ -62,8 +62,8 @@ scalar NodaTime/money mappings, native xmin and save-time age/immutability guard
 dotnet test tests\LibraryBooking.Infrastructure.Tests -c Release
 ```
 
-The existing domain suite still contains 162 tests. These model tests are not the
-M8 API integration harness: no API, database fixture, Respawn or repository is added.
+The existing domain suite still contains 162 tests. These six model tests are
+database-free; the M8 real-database API harness below complements them.
 
 For migration validation, follow the configuration commands in `backend.md`,
 pointing `ConnectionStrings__Default` at a **fresh disposable database** named
@@ -85,5 +85,73 @@ protection. The probe database and scratch files were removed after validation.
 Use process-only credentials, dispose all contexts/connections, clear pools, and
 drop only the exact disposable database created for the check.
 
-The later API integration, web, and end-to-end test suites are added by their
-respective milestones.
+## M8 real PostgreSQL API integration tests
+
+`tests\LibraryBooking.Api.IntegrationTests` uses xUnit, `WebApplicationFactory`,
+NodaTime `FakeClock` and Respawn 7 against **real PostgreSQL 17**. It does not use
+EF InMemory, SQLite, containers or success-shaped skipped tests.
+The fixture requires an admin connection with `CREATE DATABASE` permission:
+
+```powershell
+$env:ConnectionStrings__TestAdmin = '<PostgreSQL maintenance/admin connection string>'
+try {
+    dotnet build LibraryBooking.slnx -c Release
+    dotnet test LibraryBooking.slnx -c Release --no-build --no-restore
+    # Or just the integration harness, including build:
+    dotnet test tests\LibraryBooking.Api.IntegrationTests -c Release
+} finally {
+    Remove-Item Env:\ConnectionStrings__TestAdmin -ErrorAction SilentlyContinue
+}
+```
+
+For persistent local configuration outside the repository instead:
+
+```powershell
+dotnet user-secrets set 'ConnectionStrings:TestAdmin' '<PostgreSQL maintenance/admin connection string>' --project tests\LibraryBooking.Api.IntegrationTests
+dotnet test tests\LibraryBooking.Api.IntegrationTests -c Release
+```
+
+Environment variables take precedence over the integration project's optional
+user-secrets. No application/default connection is used as a fallback. Missing
+configuration, an unavailable server or missing database-creation permissions
+**fail** fixture initialization; no tests are skipped.
+
+Each fixture/run creates exactly one database named `lb_test_<random-guid>`,
+applies the real migration and uses its generated connection exclusively. The
+maintenance database is used only for create/drop, never application data.
+Respawn resets the fixture database between tests, preserving
+`__EFMigrationsHistory`. Tests in this collection are serialized; concurrency
+tests explicitly create independent contexts inside their test. A migration
+opt-in test recreates only this owned database's `public` schema.
+No shared/application database is migrated, reset, seeded or dropped.
+
+All contexts/connections and in-process HTTP factories are disposed. Fixture
+cleanup clears Npgsql pools and drops **only its exact generated database**,
+including on initialization failure after creation; it never sweeps a prefix or
+stops the local PostgreSQL service. No persistent HTTP helper/server is needed.
+After a forcibly terminated test process, an operator may need to remove that
+run's known database manually; do not bulk-delete other runs' test databases.
+
+The 36 integration cases cover:
+
+* HTTP 200 `/health` against real PostgreSQL, explicit 503 unhealthy with an
+  unreachable endpoint, opt-in and idempotent migrations, no production test/auth
+  endpoints, FakeClock/NodaTime JSON, explicit allowed/disallowed CORS origins;
+* safe ProblemDetails for lock timeout, deadlock/serialization, unique conflicts,
+  EF concurrency and unexpected SQL errors; a real blocked book lock returns
+  HTTP 409 and succeeds after rollback; a real `xmin` race is mapped to conflict;
+* actual JSONB/timestamptz/date columns and catalog/refund composite primary keys;
+  generic CRUD, composite Find, tracked versus no-tracking reads, Read Committed,
+  transaction-local timeout, commit/rollback/disposal and context reuse;
+* 2,500 reversed/duplicate book IDs locked in ascending 1000/1000/500 batches,
+  `SKIP LOCKED`, lock release, stale tracked price/current-rule refresh, shared
+  rule readers blocking a version switch, transaction preconditions and dirty-row
+  rejection;
+* references 1–3 then 4–5, a fresh date restarting at one, repeated dates,
+  opposite-date-order concurrent allocations, unique contiguous results, full
+  rollback of references/book inserts/other changes, invalid date/count guards and
+  sequence exhaustion rolling back earlier-date blocks without integer overflow.
+
+Verified M8 baseline: **204 passed = 162 domain + 6 infrastructure + 36 integration**,
+zero skipped; Release solution build has zero warnings/errors. M9+ command-level
+clash/Identity/settlement scenarios, web and E2E tests remain later milestones.
