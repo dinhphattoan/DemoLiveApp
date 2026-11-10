@@ -1,5 +1,23 @@
 # Testing
 
+## Browser smoke suite
+
+The Playwright Chromium smoke suite exercises the real UI, API and a disposable
+PostgreSQL database, including create/clash, edit/cancel, charged-date splits,
+automatic settlement, refunds and admin price snapshots. See
+[the E2E guide](../e2e/README.md) for environment variables and cleanup behavior.
+
+```powershell
+npm --prefix e2e ci
+npm --prefix e2e run install-browser
+# Set ConnectionStrings__TestAdmin in this process only.
+npm --prefix e2e run typecheck
+npm --prefix e2e test
+```
+
+Final delivery uses focused backend tests, frontend build/unit checks and this
+single-browser smoke suite rather than repeated full-suite stress runs.
+
 The domain project has pure xUnit tests for result values, persistence-facing
 contracts, scheduling validation, rule expansion, overlap filters and clashes.
 The expansion and clash tests read
