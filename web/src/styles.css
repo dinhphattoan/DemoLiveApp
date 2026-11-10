@@ -367,6 +367,47 @@ textarea {
   border-top: 1px solid #e7eeeb;
 }
 
+.detail-loading {
+  display: grid;
+  min-height: 60vh;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+}
+
+.detail-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.detail-terms {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #f5f8f6;
+}
+
+.detail-occurrence {
+  display: grid;
+  grid-template-columns: minmax(100px, 1fr) auto;
+  gap: 6px 12px;
+  align-items: center;
+  padding: 12px 0;
+}
+
+.detail-deadline {
+  grid-column: 1 / -1;
+}
+
+.detail-row-divider {
+  height: 1px;
+  background: #e8eeeb;
+}
+
 @media (max-width: 900px) {
   .auth-layout { grid-template-columns: 1fr; }
   .auth-page { min-height: 300px; padding: 24px; }

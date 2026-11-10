@@ -65,3 +65,13 @@ checks current active rules for advisory clashes, then relies on the server's
 atomic create contract as the definitive check. Every successful create
 returns its server references; lock/deadlock retries are explicit and terms
 changes require reviewing and accepting the refreshed preview again.
+
+Booking details open as a roster overlay and use `GET /bookings/{id}`. The
+owner's library time zone is shown for occurrence deadlines. Community owners
+can edit time or recurrence, cancel one upcoming date, or cancel the whole
+booking; admins and non-owners are read-only. Edit and cancellation requests use
+the synchronous booking mutation endpoints and refresh the returned detail.
+The panel preserves the source reference, warns before charged dates split into
+fixed bookings, and links between source and split references. Late cancellation
+warnings use the server-provided deadline; return is automatic and has no UI
+action.
