@@ -5,6 +5,7 @@ import { LoginPage, RegisterPage } from '../auth/pages';
 import { hasRole, useAuth } from '../auth/auth';
 import { AppShell } from '../components/AppShell';
 import { RosterPage } from '../pages/roster/RosterPage';
+import { CreateBookingRoute } from '../features/booking-create/CreateBookingRoute';
 
 function LoadingPage() {
   return <Box className="center-state"><CircularProgress /><Typography color="text.secondary">Checking your account…</Typography></Box>;
@@ -88,7 +89,7 @@ export const router = createBrowserRouter([
           {
             element: <CommunityOnly />,
             children: [
-              { path: '/roster/new', element: <FeaturePage title="Create a booking" description="Choose one or more books and build a schedule that fits your routine." /> },
+              { path: '/roster/new', element: <CreateBookingRoute /> },
               { path: '/balance', element: <FeaturePage title="Your balance" description="Review your available balance, charges and refunds." /> },
             ],
           },

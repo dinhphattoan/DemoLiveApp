@@ -53,3 +53,15 @@ on the server. The visible inclusive date window defaults to seven days and
 cannot exceed 31 days. Library sections load 30 books at a time; each
 See more action requests only that section's next page. Refresh and stale
 request cancellation use the live roster API.
+
+The Community-only `/roster/new` route overlays the roster with a responsive
+right-side create panel. Single-book selection and multi-book candidates use
+the catalog API; multi-select supports branch/library/genre filters, 30-book
+pages and an unbounded “Select all N matching” action that loads every selected
+book page. Schedules support one date or daily, weekly and monthly recurrence.
+Client validation uses the owner library's `nowLocal`; `/bookings/preview`
+provides current prices, rule version, date counts and deadlines. Saving first
+checks current active rules for advisory clashes, then relies on the server's
+atomic create contract as the definitive check. Every successful create
+returns its server references; lock/deadlock retries are explicit and terms
+changes require reviewing and accepting the refreshed preview again.

@@ -30,6 +30,8 @@ export type BookingRule = {
   removedDates?: string[];
   frozen?: Occurrence[];
   movedDates?: string[];
+  effectiveFrom?: string | null;
+  timeZoneId?: string;
 };
 export type Clash = {
   date: string;
@@ -71,10 +73,12 @@ export function validateTime(time: AppointmentTime | null | undefined): Validati
 export function validateSchedule(schedule: ScheduleRule | null | undefined): ValidationError[] {
   if (!schedule) return [error('required', 'schedule')];
   const errors: ValidationError[] = [];
-  if (!validDate(schedule.periodStart) || !validDate(schedule.periodEnd)) {
-    errors.push(error('invalid_date', 'period'));
-    return errors;
-  }
+  const startField = schedule.type === 'SingleDate' ? 'date' : 'period.start';
+  if (!schedule.periodStart) errors.push(error('required', startField));
+  else if (!validDate(schedule.periodStart)) errors.push(error('invalid_date', startField));
+  if (!schedule.periodEnd) errors.push(error('required', schedule.type === 'SingleDate' ? 'date' : 'period.end'));
+  else if (!validDate(schedule.periodEnd)) errors.push(error('invalid_date', schedule.type === 'SingleDate' ? 'date' : 'period.end'));
+  if (errors.length) return errors;
   if (schedule.periodStart > schedule.periodEnd) errors.push(error('period_inverted', 'period.start'));
   if (!['SingleDate', 'Recurrence'].includes(schedule.type)) {
     errors.push(error('invalid_schedule_type', 'schedule.type'));
@@ -86,6 +90,7 @@ export function validateSchedule(schedule: ScheduleRule | null | undefined): Val
   }
   if (schedule.every == null) errors.push(error('required', 'schedule.every'));
   else if (schedule.every < 1) errors.push(error('every_min_1', 'schedule.every'));
+  else if (!Number.isInteger(schedule.every)) errors.push(error('every_integer', 'schedule.every'));
   if (!schedule.interval) {
     errors.push(error('required', 'schedule.interval'));
     return errors;
@@ -104,7 +109,7 @@ export function validateSchedule(schedule: ScheduleRule | null | undefined): Val
   }
   if (schedule.interval === 'Monthly') {
     if (schedule.dayOfMonth == null) errors.push(error('required', 'schedule.dayOfMonth'));
-    else if (schedule.dayOfMonth < 1 || schedule.dayOfMonth > 31) {
+    else if (!Number.isInteger(schedule.dayOfMonth) || schedule.dayOfMonth < 1 || schedule.dayOfMonth > 31) {
       errors.push(error('day_of_month_range', 'schedule.dayOfMonth'));
     }
   }
@@ -407,12 +412,18 @@ export function findConflicts(
       other.status !== 'Active' ||
       other.id === excludeId
     ) continue;
-    const otherDates = generatedDates({
+    let otherDates = generatedDates({
       schedule: other.schedule,
       removedDates: other.removedDates,
       frozenDates: other.frozen?.map((row) => row.date),
       movedDates: other.movedDates,
     });
+    if (other.effectiveFrom && other.timeZoneId) {
+      const cutoff = Date.parse(other.effectiveFrom);
+      otherDates = otherDates.filter(
+        (date) => resolveLocalStart(date, other.time.start, other.timeZoneId!) >= cutoff,
+      );
+    }
     for (const date of requestedDates) {
       if (!otherDates.includes(date) || !timesOverlap(request.time, other.time)) continue;
       conflicts.push({
