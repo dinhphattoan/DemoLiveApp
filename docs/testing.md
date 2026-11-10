@@ -51,5 +51,39 @@ Build all projects in the solution with:
 dotnet build LibraryBooking.slnx -c Release
 ```
 
-The repository's later integration, web, and end-to-end test suites are added
-by their respective milestones.
+## M7 persistence checks
+
+`tests\LibraryBooking.Infrastructure.Tests` adds six focused, database-free tests
+for model metadata, historical FK deletion safety, composite keys, JSON deep
+snapshots/canonical dates, exact Domain charged/moved-outcome serialization,
+scalar NodaTime/money mappings, native xmin and save-time age/immutability guards:
+
+```powershell
+dotnet test tests\LibraryBooking.Infrastructure.Tests -c Release
+```
+
+The existing domain suite still contains 162 tests. These model tests are not the
+M8 API integration harness: no API, database fixture, Respawn or repository is added.
+
+For migration validation, follow the configuration commands in `backend.md`,
+pointing `ConnectionStrings__Default` at a **fresh disposable database** named
+`m7_validation_<guid>`, never the application/shared database. Generate the SQL,
+apply `dotnet ef database update`, and run `has-pending-model-changes`. Inspect
+`information_schema.columns` and PostgreSQL's `pg_constraint`/`pg_indexes` for:
+
+* JSONB facilities/removed dates/outcomes, timestamptz instants, date/time columns,
+  `numeric(12,2)` money and required unique booking references;
+* the catalog joins' and refunds' composite primary keys;
+* the three-status CHECK, SingleDate split CHECK, restrictive split/history FKs,
+  partial current-rule/ledger uniqueness and native `xmin`;
+* EF roundtrips after in-place JSON list changes and real-ID split/stub handoff,
+  with charge ledger identity retained on the original; concurrent xmin rejection.
+
+M7 was additionally verified with a one-off direct EF/PostgreSQL probe against an
+isolated PG17 database, including those roundtrips, constraints and deletion
+protection. The probe database and scratch files were removed after validation.
+Use process-only credentials, dispose all contexts/connections, clear pools, and
+drop only the exact disposable database created for the check.
+
+The later API integration, web, and end-to-end test suites are added by their
+respective milestones.
