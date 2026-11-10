@@ -128,6 +128,7 @@ public sealed class DatabaseFixture : IAsyncLifetime
 
     public async Task ResetAsync()
     {
+        Factory.Clock.Reset(Instant.FromUtc(2026, 11, 10, 12, 0));
         await using var connection = new NpgsqlConnection(ConnectionString);
         await connection.OpenAsync();
         await _respawner!.ResetAsync(connection);

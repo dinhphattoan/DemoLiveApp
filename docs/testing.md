@@ -470,6 +470,10 @@ book lock maps timeout to 409 and succeeds on retry; the hosted background
 worker runs alongside a read catch-up; and a time edit waits for deadline
 settlement before splitting the charged occurrence. Assertions cover one
 charge, the Late outcome/refund key, and the charged outcome on the split row.
+The fixture resets its shared adjustable clock before each test so lifecycle
+tests cannot leave later create tests inside a cancellation deadline. Book-lock
+probes observe the repository's sorted `FROM books WHERE id = ANY` statements;
+only booking-row locks require the explicit `xmin` row-version projection.
 
 ```powershell
 $env:ConnectionStrings__TestAdmin = '<PostgreSQL maintenance/admin connection string>'

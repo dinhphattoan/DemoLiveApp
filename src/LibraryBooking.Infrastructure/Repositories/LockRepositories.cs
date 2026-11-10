@@ -35,10 +35,10 @@ public sealed class BookLockRepository(
         {
             var rows = skipLocked
                 ? await context.Books.FromSqlInterpolated(
-                        $"SELECT b.*, b.xmin FROM books AS b WHERE b.id = ANY({batch}) ORDER BY b.id FOR UPDATE SKIP LOCKED")
+                        $"SELECT * FROM books WHERE id = ANY({batch}) ORDER BY id FOR UPDATE SKIP LOCKED")
                     .AsNoTracking().ToListAsync(cancellationToken)
                 : await context.Books.FromSqlInterpolated(
-                        $"SELECT b.*, b.xmin FROM books AS b WHERE b.id = ANY({batch}) ORDER BY b.id FOR UPDATE")
+                        $"SELECT * FROM books WHERE id = ANY({batch}) ORDER BY id FOR UPDATE")
                     .AsNoTracking().ToListAsync(cancellationToken);
             foreach (var row in rows)
                 result.Add(LockState.Refresh(context, row, tracked.GetValueOrDefault(row.Id)));
