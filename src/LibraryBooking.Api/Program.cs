@@ -76,6 +76,7 @@ builder.Services.AddScoped<IBookLockRepository, BookLockRepository>();
 builder.Services.AddScoped<IRuleSetLockRepository, RuleSetLockRepository>();
 builder.Services.AddScoped<IReferenceNumberRepository, ReferenceNumberRepository>();
 builder.Services.AddScoped<ReferenceNumberService>();
+builder.Services.AddScoped<SettlementService>();
 builder.Services.AddScoped<BookingCommandService>();
 builder.Services.AddScoped<RosterService>();
 builder.Services.AddScoped<BookingQueryService>();

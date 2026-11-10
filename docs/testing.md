@@ -428,6 +428,24 @@ deliberately leave unsettled Active rows to prove reads do not perform M14/M15
 writes. Whole-row history status remains persisted until those milestones;
 Upcoming/InProgress/Returned chips already derive from the captured clock.
 
+## M14 booking mutations and settlement
+
+`BookingMutationTests` uses isolated PostgreSQL databases and the Testing
+`FakeClock` to exercise the real command routes. It verifies stable booking ID
+and reference on a same-day time edit, owner-only mutation, deadline settlement
+before late cancellation, exactly one negative charge ledger entry, the charged
+outcome's ledger reference, and a snapshot-policy refund. See `docs/backend.md`
+for the exact route payloads and `EditResultDto`.
+
+```powershell
+$env:ConnectionStrings__TestAdmin = '<PostgreSQL maintenance/admin connection string>'
+dotnet test tests\LibraryBooking.Api.IntegrationTests -c Release --filter FullyQualifiedName~BookingMutationTests
+dotnet build src\LibraryBooking.Api\LibraryBooking.Api.csproj -c Release
+```
+
+The fixture creates and drops only its generated `lb_test_<guid>` database.
+Never point `ConnectionStrings__TestAdmin` at a shared/non-test database.
+
 Run the focused checks or the complete Release gate:
 
 ```powershell

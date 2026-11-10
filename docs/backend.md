@@ -657,3 +657,40 @@ IDs, invalid status and invalid numeric/range paging return structured 400
 `ValidationProblemDetails` (`code=validation`, field-keyed `errors`). Numeric
 binding overflow also returns 400. Anonymous callers receive 401 before query
 execution; GETs require no antiforgery header.
+
+## Booking mutations and synchronous settlement (M14)
+
+Community-only booking commands are:
+
+```text
+PUT  /api/bookings/{id}/time         {startTime,endTime}
+PUT  /api/bookings/{id}/schedule     {schedule}
+POST /api/bookings/{id}/cancel-date  {date}
+POST /api/bookings/{id}/cancel       {}
+```
+
+Successful requests return `EditResultDto`:
+`{changed,message,booking:BookingDetailDto,splitBookings:[{id,referenceNumber,date,startTime,endTime}]}`.
+Non-owners receive 403, missing IDs receive 404, invalid/planner outcomes return
+400 with a stable `code` and field-keyed errors, and clashes return 409
+`{code:"clash",saved:false,conflicts:[ConflictDto]}`. The owner and role are
+checked after locking the book and then booking. A failed planner or clash
+rolls back settlement, edits, new split rows and sequence allocations together.
+
+The synchronous settlement core uses the domain `SettlementPlanner` while the
+book and booking locks are already held by a command, or in one transaction
+per ID after acquiring those locks in the same order. Charge/refund-completion
+ledger keys are protected by database uniqueness, amounts use decimal cents,
+outcomes reference their charge rows, refunds complete once, and returns are
+recorded at the scheduled end instant. No user return endpoint exists.
+
+Time/schedule edits preserve the existing booking ID, reference and terms
+snapshot. The planner freezes started occurrences and atomically splits each
+charged, not-started occurrence into an Active fixed `SingleDate` child. The
+child gets a reference allocated by owner-zone date, preserves the charged
+outcome and terms, and links to its source; a `movedToBookingId` stub on the
+source suppresses that date. Split children cannot be edited but can be
+cancelled. Cancellation does not clash-check. Before-deadline cancellations
+are free; late cancellations settle the charge and apply the booking's
+original refund policy. Whole cancellation preserves status precedence for
+an in-progress occurrence. Reads do not yet catch up settlements (M15).

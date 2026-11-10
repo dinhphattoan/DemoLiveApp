@@ -20,6 +20,31 @@ public sealed class BookingsController(BookingCommandService commands, BookingQu
     public Task<IActionResult> Detail(long id, CancellationToken cancellationToken) =>
         Query(async () => await queries.DetailAsync(id, cancellationToken));
 
+    [HttpPut("{id:long}/time")]
+    [Authorize(Roles = ApplicationRoles.Community)]
+    public Task<IActionResult> EditTime(long id, TimeEditRequest request, CancellationToken cancellationToken) =>
+        Edit(id, () => commands.EditTimeAsync(id, request, cancellationToken), cancellationToken);
+
+    [HttpPut("{id:long}/schedule")]
+    [Authorize(Roles = ApplicationRoles.Community)]
+    public Task<IActionResult> EditSchedule(long id, ScheduleEditRequest request, CancellationToken cancellationToken) =>
+        Edit(id, () => commands.EditScheduleAsync(id, request, cancellationToken), cancellationToken);
+
+    [HttpPost("{id:long}/cancel-date")]
+    [Authorize(Roles = ApplicationRoles.Community)]
+    public Task<IActionResult> CancelDate(long id, CancelDateRequest request, CancellationToken cancellationToken)
+    {
+        if (request.Date is null)
+            return Task.FromResult<IActionResult>(ValidationFailure(
+                [new("required", "date", "A cancellation date is required.")]));
+        return Edit(id, () => commands.CancelDateAsync(id, request.Date.Value, cancellationToken), cancellationToken);
+    }
+
+    [HttpPost("{id:long}/cancel")]
+    [Authorize(Roles = ApplicationRoles.Community)]
+    public Task<IActionResult> Cancel(long id, CancellationToken cancellationToken) =>
+        Edit(id, () => commands.CancelAsync(id, cancellationToken), cancellationToken);
+
     [HttpPost("preview")]
     [Authorize(Roles = ApplicationRoles.Community)]
     public async Task<IActionResult> Preview(
@@ -120,8 +145,7 @@ public sealed class BookingsController(BookingCommandService commands, BookingQu
         {
             Status = 400, Title = "Validation failed."
         };
-        problem.Extensions["code"] = code is "inside_cancellation_deadline" or "terms_not_accepted"
-            ? code : "validation";
+        problem.Extensions["code"] = code;
         var dates = errors.SelectMany(error => error.Meta is not null &&
                 error.Meta.TryGetValue("dates", out var value) &&
                 value is System.Collections.IEnumerable values && value is not string
@@ -129,6 +153,47 @@ public sealed class BookingsController(BookingCommandService commands, BookingQu
             .ToArray();
         if (dates.Length != 0) problem.Extensions["dates"] = dates;
         return BadRequest(problem);
+    }
+
+    private async Task<IActionResult> Edit(
+        long id, Func<Task<EditCommandResult>> command, CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        try
+        {
+            var result = await command();
+            var booking = await queries.DetailAsync(id, cancellationToken);
+            return booking is null ? NotFound() :
+                Ok(new EditResultDto(true, "Booking updated.", booking, result.SplitBookings));
+        }
+        catch (BookingValidationException exception)
+        {
+            return ValidationFailure(exception.Errors);
+        }
+        catch (BookingForbiddenException)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
+            {
+                Status = 403, Title = "This booking belongs to another user.",
+                Extensions = { ["code"] = "forbidden" }
+            });
+        }
+        catch (BookingNotFoundException)
+        {
+            return NotFound(new ProblemDetails
+            {
+                Status = 404, Title = "The booking was not found.",
+                Extensions = { ["code"] = "not_found" }
+            });
+        }
+        catch (BookingClashException exception)
+        {
+            return Conflict(new ProblemDetails
+            {
+                Status = 409, Title = "The requested dates conflict.",
+                Extensions = { ["code"] = "clash", ["saved"] = false, ["conflicts"] = exception.Conflicts }
+            });
+        }
     }
 }
 

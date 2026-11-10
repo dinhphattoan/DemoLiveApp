@@ -3,6 +3,7 @@ using LibraryBooking.Api.Infrastructure;
 using LibraryBooking.Domain.Clash;
 using LibraryBooking.Domain.Contracts;
 using LibraryBooking.Domain.Pricing;
+using LibraryBooking.Domain.Policies;
 using LibraryBooking.Domain.Scheduling;
 using LibraryBooking.Domain.Time;
 using LibraryBooking.Infrastructure.Entities;
@@ -21,6 +22,7 @@ public sealed class BookingCommandService(
     IBookLockRepository bookLocks,
     IRuleSetLockRepository ruleLocks,
     ReferenceNumberService references,
+    SettlementService settlement,
     ICurrentUser currentUser,
     IClock clock,
     IOptions<BookingPersistenceOptions> options)
@@ -262,6 +264,208 @@ public sealed class BookingCommandService(
         }
     }
 
+    public async Task<EditCommandResult> EditTimeAsync(
+        long id, TimeEditRequest request, CancellationToken cancellationToken)
+    {
+        var proposed = new AppointmentTime(request.StartTime, request.EndTime);
+        return await EditAsync(id, proposed, null, cancellationToken);
+    }
+
+    public async Task<EditCommandResult> EditScheduleAsync(
+        long id, ScheduleEditRequest request, CancellationToken cancellationToken)
+    {
+        var schedule = ToRule(request.Schedule);
+        if (schedule is null)
+            throw new BookingValidationException(
+                [new("required", "schedule", "A schedule is required.")]);
+        if (Period.Between(schedule.PeriodStart, schedule.PeriodEnd, PeriodUnits.Days).Days + 1 >
+            options.Value.MaxPeriodDays)
+            throw new BookingValidationException(
+                [new("period_too_long", "schedule.periodEnd",
+                    $"The booking period cannot exceed {options.Value.MaxPeriodDays} days.")]);
+        return await EditAsync(id, null, schedule, cancellationToken);
+    }
+
+    public Task<EditCommandResult> CancelDateAsync(
+        long id, LocalDate date, CancellationToken cancellationToken) =>
+        MutateCancellationAsync(id, date, cancellationToken);
+
+    public Task<EditCommandResult> CancelAsync(long id, CancellationToken cancellationToken) =>
+        MutateCancellationAsync(id, null, cancellationToken);
+
+    private async Task<EditCommandResult> EditAsync(
+        long id, AppointmentTime? proposedTime, ScheduleRule? proposedSchedule,
+        CancellationToken cancellationToken)
+    {
+        var (booking, book) = await LockOwnedBookingAsync(id, cancellationToken);
+        try
+        {
+            var now = clock.GetCurrentInstant();
+            await settlement.SettleLockedAsync(booking, now, cancellationToken);
+            EnsureActive(booking);
+            var ownerName = await db.Users.Where(item => item.Id == booking.CreatedByUserId)
+                .Select(item => item.Name).SingleAsync(cancellationToken);
+            var state = ToState(booking, ownerName);
+            var refunds = await LoadRefundsAsync(id, cancellationToken);
+            var existing = await LoadActiveStatesAsync([booking.BookId], now, cancellationToken);
+            var result = proposedTime is not null
+                ? EditPlanner.PlanTimeEdit(state, proposedTime, existing, now, refunds)
+                : EditPlanner.PlanScheduleEdit(state, proposedSchedule, existing, now, refunds);
+            if (result.IsFailure) ThrowPlannerErrors(result.Errors, book.Title);
+
+            var plan = result.Value;
+            var splitRows = await MaterializeSplitsAsync(booking, plan, now, cancellationToken);
+            var stubs = plan.PendingMovedOutcomes.Select(move =>
+                move.MaterializeStub(splitRows[move.SplitRow.Date].Id));
+            var updated = plan.UpdatedBooking with
+            {
+                Outcomes = Array.AsReadOnly(plan.UpdatedBooking.Outcomes.Concat(stubs)
+                    .OrderBy(item => item.Date).ToArray())
+            };
+            SettlementService.ApplyState(booking, updated, plan.Settlement.NextDueAt, now);
+            await unitOfWork.CommitAsync(cancellationToken);
+            return new EditCommandResult(splitRows.Values.OrderBy(item => item.PeriodStart)
+                .Select(item => new SplitBookingDto(item.Id, item.ReferenceNumber, item.PeriodStart,
+                    item.StartTime, item.EndTime)).ToArray());
+        }
+        catch
+        {
+            await unitOfWork.RollbackAsync(CancellationToken.None);
+            throw;
+        }
+    }
+
+    private async Task<EditCommandResult> MutateCancellationAsync(
+        long id, LocalDate? date, CancellationToken cancellationToken)
+    {
+        var (booking, _) = await LockOwnedBookingAsync(id, cancellationToken);
+        try
+        {
+            var now = clock.GetCurrentInstant();
+            await settlement.SettleLockedAsync(booking, now, cancellationToken);
+            EnsureActive(booking);
+            var ownerName = await db.Users.Where(item => item.Id == booking.CreatedByUserId)
+                .Select(item => item.Name).SingleAsync(cancellationToken);
+            var state = ToState(booking, ownerName);
+            var refunds = await LoadRefundsAsync(id, cancellationToken);
+            var result = date is { } occurrenceDate
+                ? CancellationPlanner.CancelDate(state, occurrenceDate, now, refunds)
+                : CancellationPlanner.CancelWhole(state, now, refunds);
+            if (result.IsFailure) throw new BookingValidationException(result.Errors);
+
+            var plan = result.Value;
+            SettlementService.ApplyState(booking, plan.UpdatedBooking, plan.Settlement.NextDueAt, now);
+            foreach (var request in plan.RefundRequests)
+            {
+                var outcome = plan.UpdatedBooking.Outcomes.Single(item => item.Date == request.Key.Date);
+                db.Refunds.Add(new Refund
+                {
+                    BookingId = booking.Id,
+                    OccurrenceDate = request.Key.Date,
+                    UserId = booking.CreatedByUserId,
+                    ChargeAmount = outcome.ChargeAmount!.Value,
+                    Percent = booking.RefundPercent,
+                    Amount = request.Amount,
+                    RequestedAt = request.RequestedAt,
+                    CompletesAt = request.CompletesAt,
+                    Status = RefundStatus.InProgress
+                });
+            }
+            await unitOfWork.CommitAsync(cancellationToken);
+            return new EditCommandResult([]);
+        }
+        catch
+        {
+            await unitOfWork.RollbackAsync(CancellationToken.None);
+            throw;
+        }
+    }
+
+    private async Task<(Booking Booking, Book Book)> LockOwnedBookingAsync(
+        long id, CancellationToken cancellationToken)
+    {
+        if (id <= 0) throw new BookingValidationException(
+            [new("out_of_range", "id", "Booking ID must be positive.")]);
+        var bookId = await db.Bookings.AsNoTracking()
+            .Where(item => item.Id == id).Select(item => (int?)item.BookId)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (bookId is null) throw new BookingNotFoundException();
+
+        await unitOfWork.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            var lockedBooks = await bookLocks.LockBooksAsync([bookId.Value],
+                cancellationToken: cancellationToken);
+            if (lockedBooks.Count == 0) throw new BookingNotFoundException();
+            var booking = await db.Bookings.FromSqlInterpolated(
+                    $"SELECT b.*, b.xmin FROM bookings b WHERE b.id = {id} FOR UPDATE")
+                .SingleOrDefaultAsync(cancellationToken);
+            if (booking is null) throw new BookingNotFoundException();
+            if (booking.CreatedByUserId != currentUser.Id)
+                throw new BookingForbiddenException();
+            return (booking, lockedBooks[0]);
+        }
+        catch
+        {
+            await unitOfWork.RollbackAsync(CancellationToken.None);
+            throw;
+        }
+    }
+
+    private async Task<Dictionary<LocalDate, Booking>> MaterializeSplitsAsync(
+        Booking source, EditPlan plan, Instant now, CancellationToken cancellationToken)
+    {
+        if (plan.SplitRows.Count == 0) return [];
+        var allocated = await references.AllocateAsync(
+            plan.SplitRows.Select(row => row.Zone).ToArray(), now, cancellationToken);
+        var entities = new List<Booking>(plan.SplitRows.Count);
+        for (var index = 0; index < plan.SplitRows.Count; index++)
+        {
+            var split = plan.SplitRows[index];
+            var outcome = split.ChargedOutcome;
+            entities.Add(new Booking
+            {
+                ReferenceNumber = allocated[index],
+                BookId = source.BookId,
+                LibraryId = source.LibraryId,
+                LibraryNameSnapshot = source.LibraryNameSnapshot,
+                TimeZoneId = source.TimeZoneId,
+                CreatedByUserId = source.CreatedByUserId,
+                StartTime = split.Time.Start!.Value,
+                EndTime = split.Time.End!.Value,
+                ScheduleType = ScheduleType.SingleDate,
+                PeriodStart = split.Schedule.PeriodStart,
+                PeriodEnd = split.Schedule.PeriodEnd,
+                RemovedDates = [],
+                OccurrenceOutcomes = [outcome],
+                HourlyPrice = split.Terms.HourlyPrice,
+                Currency = split.Terms.Currency,
+                CancellationDeadlineMinutes = split.Terms.Rules.CancellationDeadlineMinutes,
+                RefundMode = split.Terms.Rules.Mode,
+                RefundPercent = split.Terms.Rules.RefundPercent,
+                RefundCompletionHours = split.Terms.Rules.RefundCompletionHours,
+                RuleSetVersionId = split.Terms.Rules.Version,
+                Status = BookingStatus.Active,
+                SplitFromBookingId = source.Id,
+                CreatedAt = now,
+                UpdatedAt = now,
+                NextDueAt = outcome.EndUtc
+            });
+        }
+        db.Bookings.AddRange(entities);
+        await db.SaveChangesAsync(cancellationToken);
+        return entities.ToDictionary(item => item.PeriodStart);
+    }
+
+    private async Task<IReadOnlyList<RefundDue>> LoadRefundsAsync(
+        long bookingId, CancellationToken cancellationToken) =>
+        await db.Refunds.AsNoTracking().Where(item => item.BookingId == bookingId)
+            .OrderBy(item => item.OccurrenceDate)
+            .Select(item => new RefundDue(
+                new RefundRequestKey(item.BookingId, item.OccurrenceDate),
+                item.Amount, item.CompletesAt, item.Status))
+            .ToArrayAsync(cancellationToken);
+
     private async Task<List<BookingState>> LoadActiveStatesAsync(
         int[] ids, Instant now, CancellationToken cancellationToken)
     {
@@ -277,6 +481,29 @@ public sealed class BookingCommandService(
             states.AddRange(rows.Select(row => ToState(row.Booking, row.Name)));
         }
         return states;
+    }
+
+    private static BookingState ToState(Booking booking, string? ownerName) =>
+        BookingMapping.ToState(booking, ownerName);
+
+    private static void EnsureActive(Booking booking)
+    {
+        if (booking.Status != BookingStatus.Active)
+            throw new BookingValidationException(
+                [new("not_active", "booking", "Only an active booking can be changed.")]);
+    }
+
+    private void ThrowPlannerErrors(
+        IReadOnlyList<LibraryBooking.Domain.Common.ValidationError> errors, string bookTitle)
+    {
+        var conflicts = errors.SelectMany(error =>
+                error.Meta is not null && error.Meta.TryGetValue("conflicts", out var value) &&
+                value is IEnumerable<Conflict> items ? items : [])
+            .Select(item => new ConflictDto(item.BookId, bookTitle, item.Date, item.Start, item.End,
+                item.OtherReferenceNumber, item.OtherOwnerName))
+            .ToArray();
+        if (conflicts.Length != 0) throw new BookingClashException(conflicts);
+        throw new BookingValidationException(errors);
     }
 
     private async Task<List<BookForRequest>> LoadBooksAsync(int[] ids, CancellationToken cancellationToken)
@@ -374,3 +601,7 @@ public sealed class TermsChangedException(object current) : Exception("Booking t
 {
     public object Current { get; } = current;
 }
+
+public sealed class BookingForbiddenException() : Exception("The booking is owned by another user.");
+
+public sealed record EditCommandResult(SplitBookingDto[] SplitBookings);

@@ -107,3 +107,25 @@ public sealed record CreatedBookingDto(
     Instant CreatedAt);
 
 public sealed record CreateBookingsDto(CreatedBookingDto[] Bookings);
+
+public sealed class TimeEditRequest
+{
+    public LocalTime? StartTime { get; init; }
+    public LocalTime? EndTime { get; init; }
+}
+
+public sealed class ScheduleEditRequest
+{
+    public ScheduleDto? Schedule { get; init; }
+}
+
+public sealed class CancelDateRequest
+{
+    public LocalDate? Date { get; init; }
+}
+
+public sealed record SplitBookingDto(
+    long Id, string ReferenceNumber, LocalDate Date, LocalTime StartTime, LocalTime EndTime);
+
+public sealed record EditResultDto(
+    bool Changed, string Message, BookingDetailDto Booking, SplitBookingDto[] SplitBookings);
