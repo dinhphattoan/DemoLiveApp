@@ -484,7 +484,7 @@ public sealed class BookingCreateTests(DatabaseFixture fixture) : DatabaseTest(f
                 """;
             var structural = await Create(client, invalidShape);
             Assert.Equal(HttpStatusCode.BadRequest, structural.StatusCode);
-            Assert.Equal("validation", (await Body(structural)).GetProperty("code").GetString());
+            Assert.Equal("weekday_required", (await Body(structural)).GetProperty("code").GetString());
 
             const string noDates = """
                 {"bookIds":[1],"startTime":"14:00:00","endTime":"15:00:00",
