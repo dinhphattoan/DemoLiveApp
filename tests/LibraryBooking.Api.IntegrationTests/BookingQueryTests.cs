@@ -152,6 +152,30 @@ public sealed class BookingQueryTests(DatabaseFixture fixture) : DatabaseTest(fi
         Books(roster).SelectMany(book => Array(book, "entries")).ToArray();
 
     [Fact]
+    public async Task Book_calendar_filter_finds_books_beyond_first_page_and_validates_library_ownership()
+    {
+        await Seed();
+        var (client, id) = await Login();
+        using (client)
+        {
+            var booking = await Add(id, bookId: 35);
+            await Add(id, bookId: 1);
+            var calendar = await Read(client,
+                "/api/roster/libraries/1?bookId=35&from=2026-11-01&to=2026-11-30");
+            Assert.Equal(1, calendar.GetProperty("totalBooks").GetInt32());
+            Assert.False(calendar.GetProperty("hasMore").GetBoolean());
+            var book = Assert.Single(Array(calendar, "books"));
+            Assert.Equal(35, book.GetProperty("bookId").GetInt32());
+            Assert.Equal(booking.Id, Assert.Single(Array(book, "entries")).GetProperty("bookingId").GetInt64());
+            foreach (var bookId in new[] { 0, -1, 9999, 101 })
+            {
+                using var invalid = await client.GetAsync($"/api/roster/libraries/1?bookId={bookId}");
+                Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+            }
+        }
+    }
+
+    [Fact]
     public async Task Roster_groups_books_not_bookings_includes_empty_libraries_and_pages_each_section_by_30()
     {
         await Seed();

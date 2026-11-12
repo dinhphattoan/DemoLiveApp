@@ -27,6 +27,10 @@ public sealed class RosterService(
             QueryValidation.Fail("to", "window_out_of_range");
         var prefix = filter.Ref?.Trim().ToUpperInvariant() ?? string.Empty;
         if (prefix.Length > 20) QueryValidation.Fail("ref", "length");
+        if (filter.BookId is { } bookId &&
+            (bookId <= 0 || !await db.Books.AnyAsync(book => book.Id == bookId &&
+                (libraryId == null || book.LibraryId == libraryId), token)))
+            QueryValidation.Fail("bookId", "not_found");
 
         var libraries = db.Libraries.AsNoTracking();
         if (libraryId is { } requested) libraries = libraries.Where(x => x.Id == requested);
@@ -38,6 +42,8 @@ public sealed class RosterService(
         var sections = await libraries.OrderBy(x => x.Id).ToArrayAsync(token);
         var selectedIds = sections.Select(x => x.Id).ToArray();
         var books = db.Books.AsNoTracking().Where(x => selectedIds.Contains(x.LibraryId));
+        if (filter.BookId is { } selectedBookId)
+            books = books.Where(x => x.Id == selectedBookId);
         if (filter.GenreIds.Length != 0)
             books = books.Where(x => db.BookGenres.Any(link =>
                 link.BookId == x.Id && filter.GenreIds.Contains(link.GenreTagId)));
@@ -54,6 +60,7 @@ public sealed class RosterService(
                   SELECT b.*, row_number() OVER (PARTITION BY b.library_id ORDER BY b.id) AS position
                   FROM books b
                   WHERE b.library_id = ANY({selectedIds})
+                    AND ({filter.BookId == null} OR b.id = {filter.BookId ?? 0})
                     AND ({filter.GenreIds.Length == 0} OR EXISTS (
                       SELECT 1 FROM book_genres g
                       WHERE g.book_id = b.id AND g.genre_tag_id = ANY({filter.GenreIds})))

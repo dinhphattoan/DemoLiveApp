@@ -163,21 +163,24 @@ public sealed class CreateConcurrencyTests(DatabaseFixture fixture, ITestOutputH
         }
     }
 
-    private async Task AssertStateAsync(int count, params Guid[] owners)
+    private async Task AssertStateAsync(int count, Guid[] owners, int booksPerSave = 1)
     {
         await using var db = Fixture.CreateContext();
         var bookings = await db.Bookings.OrderBy(item => item.ReferenceNumber).ToArrayAsync();
         Assert.Equal(count, bookings.Length);
-        Assert.Equal(count, bookings.Select(item => item.ReferenceNumber).Distinct().Count());
-        Assert.Equal(Enumerable.Range(1, count).Select(number =>
+        var references = bookings.Select(item => item.ReferenceNumber).Distinct().ToArray();
+        var saveCount = count / booksPerSave;
+        Assert.Equal(saveCount, references.Length);
+        Assert.Equal(Enumerable.Range(1, saveCount).Select(number =>
             ReferenceNumberFormat.Format(TestData.Date, number).Value),
-            bookings.Select(item => item.ReferenceNumber));
+            references);
+        Assert.All(bookings.GroupBy(item => item.ReferenceNumber), group => Assert.Equal(booksPerSave, group.Count()));
         if (count == 0) Assert.Empty(await db.BookingReferenceSequences.ToArrayAsync());
         else
         {
             var sequence = Assert.Single(await db.BookingReferenceSequences.ToArrayAsync());
             Assert.Equal(TestData.Date, sequence.SeqDate);
-            Assert.Equal(count, sequence.LastValue);
+            Assert.Equal(saveCount, sequence.LastValue);
         }
         Assert.All(bookings, booking =>
         {
@@ -254,7 +257,7 @@ public sealed class CreateConcurrencyTests(DatabaseFixture fixture, ITestOutputH
                 "FROM books WHERE id = ANY", deadline.Token);
             Assert.False(winner.IsCompleted);
             Assert.False(waiting.IsCompleted);
-            await AssertStateAsync(0);
+            await AssertStateAsync(0, []);
             probe.Release();
             using var created = await winner;
             using var rejected = await waiting;
@@ -266,7 +269,7 @@ public sealed class CreateConcurrencyTests(DatabaseFixture fixture, ITestOutputH
                 [1] = saved.GetProperty("referenceNumber").GetString()!
             }, deadline.Token);
             AssertLockOrder(probe, [1], [1]);
-            await AssertStateAsync(1, owner);
+            await AssertStateAsync(1, [owner]);
             await using var db = Fixture.CreateContext();
             Assert.Equal(new LocalTime(14, 0), (await db.Bookings.SingleAsync()).StartTime);
         }
@@ -296,11 +299,11 @@ public sealed class CreateConcurrencyTests(DatabaseFixture fixture, ITestOutputH
             using var response = await request;
             Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
             Assert.Equal("lock_timeout", (await BodyAsync(response, deadline.Token)).GetProperty("code").GetString());
-            await AssertStateAsync(0);
+            await AssertStateAsync(0, []);
             await transaction.RollbackAsync(deadline.Token);
             using var retry = await CreateAsync(client, [1], deadline.Token);
             Assert.Equal(HttpStatusCode.Created, retry.StatusCode);
-            await AssertStateAsync(1, owner);
+            await AssertStateAsync(1, [owner]);
         }
         finally { await DrainAsync(probe, deadline, request); }
     }
@@ -330,7 +333,7 @@ public sealed class CreateConcurrencyTests(DatabaseFixture fixture, ITestOutputH
                 "FROM books WHERE id = ANY", deadline.Token);
             Assert.False(winner.IsCompleted);
             Assert.False(waiting.IsCompleted);
-            await AssertStateAsync(0);
+            await AssertStateAsync(0, []);
             probe.Release();
             using var created = await winner;
             using var other = await waiting;
@@ -344,7 +347,7 @@ public sealed class CreateConcurrencyTests(DatabaseFixture fixture, ITestOutputH
             }
             else Assert.Equal(HttpStatusCode.Created, other.StatusCode);
             AssertLockOrder(probe, [1, 2], [1, 2]);
-            await AssertStateAsync(clash ? 2 : 4, clash ? [owner] : [owner, otherOwner]);
+            await AssertStateAsync(clash ? 2 : 4, clash ? [owner] : [owner, otherOwner], booksPerSave: 2);
             await using var db = Fixture.CreateContext();
             var bookings = await db.Bookings.ToArrayAsync();
             foreach (var group in bookings.GroupBy(item => item.CreatedByUserId))
@@ -378,13 +381,13 @@ public sealed class CreateConcurrencyTests(DatabaseFixture fixture, ITestOutputH
                 "INSERT INTO booking_reference_sequences", deadline.Token);
             Assert.False(winner.IsCompleted);
             Assert.False(waiting.IsCompleted);
-            await AssertStateAsync(0);
+            await AssertStateAsync(0, []);
             probe.Release();
             using var created = await winner;
             using var other = await waiting;
             Assert.Equal(HttpStatusCode.Created, created.StatusCode);
             Assert.Equal(HttpStatusCode.Created, other.StatusCode);
-            await AssertStateAsync(2, owner, otherOwner);
+            await AssertStateAsync(2, [owner, otherOwner]);
             AssertLockOrder(probe, [1], [2]);
             await using var db = Fixture.CreateContext();
             Assert.Equal(["Asia/Ho_Chi_Minh", "Europe/London"],
@@ -429,7 +432,7 @@ public sealed class CreateConcurrencyTests(DatabaseFixture fixture, ITestOutputH
             Assert.Equal(HttpStatusCode.Created, response.StatusCode);
             Assert.Equal(2, await switchRules);
             await transaction.CommitAsync(deadline.Token);
-            await AssertStateAsync(1, owner);
+            await AssertStateAsync(1, [owner]);
             await using var db = Fixture.CreateContext();
             Assert.Equal(2, (await db.BookingRuleSets.SingleAsync(item => item.IsCurrent)).Id);
             Assert.Equal(60, (await db.Bookings.SingleAsync()).CancellationDeadlineMinutes);
@@ -481,11 +484,11 @@ public sealed class CreateConcurrencyTests(DatabaseFixture fixture, ITestOutputH
             Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
             Assert.Equal("deadlock", (await BodyAsync(response, deadline.Token)).GetProperty("code").GetString());
             Assert.Equal(1, await reverseLock);
-            await AssertStateAsync(0);
+            await AssertStateAsync(0, []);
             await transaction.RollbackAsync(deadline.Token);
             using var retry = await CreateAsync(client, [2, 1], deadline.Token);
             Assert.Equal(HttpStatusCode.Created, retry.StatusCode);
-            await AssertStateAsync(2, owner);
+            await AssertStateAsync(2, [owner], booksPerSave: 2);
         }
         finally
         {

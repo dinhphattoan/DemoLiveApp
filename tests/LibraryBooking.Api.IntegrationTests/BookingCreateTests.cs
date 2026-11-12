@@ -382,7 +382,7 @@ public sealed class BookingCreateTests(DatabaseFixture fixture) : DatabaseTest(f
     }
 
     [Fact]
-    public async Task Same_title_books_use_each_library_zone_and_owner_calendar_reference_date()
+    public async Task Multi_book_save_shares_one_reference_across_library_zones_and_search_returns_every_book()
     {
         await using (var db = Fixture.CreateContext())
         {
@@ -411,15 +411,33 @@ public sealed class BookingCreateTests(DatabaseFixture fixture) : DatabaseTest(f
         using (client)
         {
             var response = await Create(client, SingleRequest(
-                [1, 2], prices: "\"1\":10,\"2\":12"));
+                [2, 1, 2], prices: "\"1\":10,\"2\":12"));
             Assert.Equal(HttpStatusCode.Created, response.StatusCode);
             var bookings = (await Body(response)).GetProperty("bookings").EnumerateArray().ToArray();
             Assert.Equal(2, bookings.Length);
             Assert.Equal("BK2026111000001", bookings[0].GetProperty("referenceNumber").GetString());
-            Assert.Equal("BK2026111100001", bookings[1].GetProperty("referenceNumber").GetString());
+            Assert.Equal("BK2026111000001", bookings[1].GetProperty("referenceNumber").GetString());
             Assert.Equal(1, bookings[0].GetProperty("libraryId").GetInt32());
             Assert.Equal(2, bookings[1].GetProperty("libraryId").GetInt32());
             Assert.All(bookings, booking => Assert.Equal("Shared title", booking.GetProperty("bookTitle").GetString()));
+            Assert.Equal("UTC", bookings[0].GetProperty("timeZoneId").GetString());
+            Assert.Equal("Pacific/Kiritimati", bookings[1].GetProperty("timeZoneId").GetString());
+
+            var roster = await client.GetFromJsonAsync<JsonElement>(
+                "/api/roster?ref=bk2026111000001&from=2026-11-12&to=2026-11-12");
+            var matched = roster.GetProperty("sections").EnumerateArray()
+                .SelectMany(section => section.GetProperty("books").EnumerateArray()).ToArray();
+            Assert.Equal([1, 2], matched.Select(book => book.GetProperty("bookId").GetInt32()));
+            Assert.All(matched, book => Assert.Equal("BK2026111000001",
+                Assert.Single(book.GetProperty("entries").EnumerateArray()).GetProperty("referenceNumber").GetString()));
+
+            var next = await Create(client, SingleRequest([1], "2026-11-13"));
+            Assert.Equal(HttpStatusCode.Created, next.StatusCode);
+            Assert.Equal("BK2026111000002",
+                Assert.Single((await Body(next)).GetProperty("bookings").EnumerateArray())
+                    .GetProperty("referenceNumber").GetString());
+            await using var saved = Fixture.CreateContext();
+            Assert.Equal(2, (await saved.BookingReferenceSequences.SingleAsync()).LastValue);
         }
     }
 
@@ -516,7 +534,8 @@ public sealed class BookingCreateTests(DatabaseFixture fixture) : DatabaseTest(f
             Assert.Equal(1000, (await Body(response)).GetProperty("bookings").GetArrayLength());
             await using var db = Fixture.CreateContext();
             Assert.Equal(1000, await db.Bookings.CountAsync());
-            Assert.Equal(1000, (await db.BookingReferenceSequences.SingleAsync()).LastValue);
+            Assert.Single(await db.Bookings.Select(booking => booking.ReferenceNumber).Distinct().ToArrayAsync());
+            Assert.Equal(1, (await db.BookingReferenceSequences.SingleAsync()).LastValue);
         }
     }
 }

@@ -112,7 +112,7 @@ internal static class PersistenceModel
             table.HasCheckConstraint("ck_bookings_refund_hours", "refund_completion_hours >= 0");
         });
         bookings.Property(booking => booking.ReferenceNumber).HasMaxLength(20).IsRequired();
-        bookings.HasIndex(booking => booking.ReferenceNumber).IsUnique();
+        bookings.HasIndex(booking => new { booking.ReferenceNumber, booking.BookId }).IsUnique();
         bookings.Property(booking => booking.Status).HasConversion<string>();
         bookings.Property(booking => booking.ScheduleType).HasConversion<string>();
         bookings.Property(booking => booking.RecurrenceInterval).HasConversion<string>();

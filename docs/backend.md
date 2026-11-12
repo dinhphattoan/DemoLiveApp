@@ -61,7 +61,8 @@ Library and booking zone IDs are validated against TZDB on EF saves.
   detect in-place list changes and outcome-record replacements. These converted
   properties are whole-document values, not EF-owned JSON aggregates; use
   parameterized PostgreSQL JSON queries when server-side JSON querying is needed.
-* Booking references are required `varchar(20)` with a unique index. Status is
+* Booking references are required `varchar(20)` with a unique composite index on
+  `(reference_number,book_id)`, allowing the books in one save to share a reference. Status is
   text with a CHECK allowing **only Active, Cancelled, Returned**.
   Time/period, nonnegative money/deadlines, refund percent and enum CHECKs protect
   scalar invariants. Domain validators/planners remain authoritative for schedules,
@@ -235,11 +236,24 @@ includes all dates and the conflicting reference/name. No references or booking
 rows are consumed on validation or clash failure.
 
 The create transaction locks distinct book IDs in ascending batches, reloads
-terms under lock, queries only Active rows for requested books, allocates the
-daily `BK{owner-local-YYYYMMDD}{counter:00001}` reference blocks in ascending
-owner-local date order, then inserts all bookings and commits. All references
-and rows roll back together on any failure. The owner's library IANA zone—not
-the UTC date, occurrence date or viewer zone—determines each reference date.
+terms under lock, queries only Active rows for requested books, allocates one
+`BK{owner-local-YYYYMMDD}{counter:00001}` reference for the entire save, then
+inserts all bookings with that reference and commits. The library zone of the
+lowest selected book ID determines the reference date, including cross-zone
+selections; each booking retains its own library zone for scheduling. Separate
+saves receive separate references. All references and rows roll back together
+on any failure. Reference search returns all the save's matching books through
+the normal paged roster. Edit-generated split bookings still receive their own
+references.
+
+Apply the `SharedBookingReferences` EF migration before deploying this behavior.
+It replaces the old reference-only unique index with `(reference_number,book_id)`.
+Existing unique references already satisfy the new constraint, so no booking
+data rewrite is needed: IDs, references, financial links and sequence counters
+remain unchanged. Historical saves have no persisted batch identifier, so do not
+infer groups from timestamps or automatically merge old references. Downgrading
+after shared references have been created requires an explicit data reconciliation;
+the old unique index will otherwise reject the downgrade rather than rewrite data.
 `GET /api/bookings/active-rules?bookIds=...` and
 `POST /api/bookings/active-rules/query` support advisory pre-checks for
 authenticated Community users. They return only Active rules for requested
@@ -539,6 +553,12 @@ their union of libraries; with neither, **all** libraries are included. Explicit
 library selection is intersected with the selected branches. There is one section
 per eligible library, including sections with zero matching books. Genre and
 reference filters narrow books, not section visibility.
+
+The optional positive `bookId` filter selects a single book before paging and
+counts, including books beyond the ordinary first page. Unknown IDs, or a book
+outside the library specified in the per-library route, return a `bookId`
+validation error. The monthly book calendar uses this filter with an explicit
+month window.
 
 `ref` is a trimmed, case-insensitive, literal **prefix** of a booking reference
 (maximum 20 characters; blank means no reference filter). A nonblank reference

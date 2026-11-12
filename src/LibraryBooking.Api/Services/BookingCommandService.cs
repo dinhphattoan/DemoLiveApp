@@ -158,7 +158,7 @@ public sealed class BookingCommandService(
                 });
             }
 
-            var freshBooks = lockedBooks.Select(book =>
+            var freshBooks = lockedBooks.OrderBy(book => book.Id).Select(book =>
                 new BookForRequest(book, libraries[book.LibraryId])).ToArray();
             now = clock.GetCurrentInstant();
             ValidateNotPast(freshBooks, time, schedule, now);
@@ -203,12 +203,12 @@ public sealed class BookingCommandService(
                     .ThenBy(item => item.OtherReferenceNumber, StringComparer.Ordinal).ToArray());
 
             var allocatedReferences = await references.AllocateAsync(
-                freshBooks.Select(item => ResolveZone(item.Library.TimeZoneId)).ToArray(), now, cancellationToken);
+                [ResolveZone(freshBooks[0].Library.TimeZoneId)], now, cancellationToken);
             var bookingRows = new List<(Booking Booking, BookForRequest Source, decimal OccurrencePrice)>(freshBooks.Length);
             for (var index = 0; index < freshBooks.Length; index++)
             {
                 var source = freshBooks[index];
-                var reference = allocatedReferences[index];
+                var reference = allocatedReferences[0];
                 var price = PriceCalculator.OccurrencePrice(source.Book.HourlyPrice, time);
                 if (price.IsFailure) throw new BookingValidationException(price.Errors);
                 var start = ResolveOccurrences(rawDates, time, ResolveZone(source.Library.TimeZoneId));

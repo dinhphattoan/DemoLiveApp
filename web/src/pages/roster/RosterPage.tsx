@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { Outlet, useSearchParams, useNavigate } from 'react-router-dom';
 import {
   Alert,
   Autocomplete,
@@ -21,6 +21,7 @@ import { AccessTimeRounded, RefreshRounded, SearchRounded } from '@mui/icons-mat
 import { api } from '../../api/client';
 import { apiRosterQuery, parseRosterFilters, updateRosterQuery, type RosterFilters } from './query';
 import { genreColor } from './genreColors';
+import { BookCalendar } from './BookCalendar';
 import type { Branch, Genre, Library, LibrarySection, RosterEntry, RosterResponse } from './types';
 import '../../styles.css';
 
@@ -127,7 +128,7 @@ function OccurrenceChip({ entry, onClick }: { entry: RosterEntry; onClick: () =>
     <Tooltip title={`${owner} · ${entry.state}`}>
       <Chip
         clickable
-        onClick={onClick}
+        onClick={(event) => { event.stopPropagation(); onClick(); }}
         aria-label={`${entry.referenceNumber}, ${entry.date}, ${timeText(entry.startTime)} to ${timeText(entry.endTime)}, ${owner}, ${entry.state}`}
         label={
           <Box component="span" className="occurrence-label">
@@ -145,6 +146,11 @@ function OccurrenceChip({ entry, onClick }: { entry: RosterEntry; onClick: () =>
           py: 0.5,
           borderColor: entry.isMine ? '#4d8d6a' : '#d49b69',
           bgcolor: entry.isMine ? '#f0f8f3' : '#fff7ef',
+          '&&:hover, &&:focus-visible': {
+            bgcolor: entry.isMine ? '#d9ece1' : '#f8e6d3',
+            boxShadow: '0 0 0 2px currentColor',
+            '& .occurrence-label': { textDecoration: 'underline' },
+          },
           '& .MuiChip-label': { display: 'block', whiteSpace: 'normal', px: 1.1 },
         }}
         variant="outlined"
@@ -157,15 +163,18 @@ function BookRow({
   book,
   genres,
   onBooking,
+  onCalendar,
 }: {
   book: LibrarySection['books'][number];
   genres: Map<number, Genre>;
   onBooking: (entry: RosterEntry) => void;
+  onCalendar: (date?: string) => void;
 }) {
+  const firstHiddenEntry = book.entries[6];
   return (
-    <Box className="roster-book-row">
+    <Box className="roster-book-row" onClick={() => onCalendar()}>
       <Box className="roster-book-info">
-        <Typography sx={{ fontWeight: 700 }}>{book.title}</Typography>
+        <Button className="roster-book-title" variant="text" onClick={(event) => { event.stopPropagation(); onCalendar(); }} sx={{ p: 0, fontWeight: 700, textAlign: 'left', justifyContent: 'flex-start' }} aria-label={`Open calendar for ${book.title}`}>{book.title}</Button>
         <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 0.6, mt: 0.75 }}>
           {book.genreIds.map((id) => {
             const genre = genres.get(id);
@@ -188,9 +197,19 @@ function BookRow({
       <Stack direction="row" className="roster-occurrences" sx={{ flexWrap: 'wrap', gap: 0.75 }}>
         {book.entries.length === 0
           ? <Typography variant="body2" color="text.secondary" sx={{ py: 0.5 }}>No bookings in this window</Typography>
-          : book.entries.map((entry) => (
+          : book.entries.slice(0, 6).map((entry) => (
               <OccurrenceChip key={`${entry.bookingId}-${entry.date}`} entry={entry} onClick={() => onBooking(entry)} />
             ))}
+        {firstHiddenEntry && (
+          <Button
+            className="booking-overflow"
+            size="small"
+            aria-label={`View ${book.entries.length - 6} more bookings for ${book.title}`}
+            onClick={(event) => { event.stopPropagation(); onCalendar(firstHiddenEntry.date); }}
+          >
+            +{book.entries.length - 6} more
+          </Button>
+        )}
       </Stack>
     </Box>
   );
@@ -200,12 +219,14 @@ function SectionCard({
   section,
   genres,
   onBooking,
+  onCalendar,
   onSeeMore,
   loadingMore,
 }: {
   section: LibrarySection;
   genres: Map<number, Genre>;
   onBooking: (entry: RosterEntry) => void;
+  onCalendar: (bookId: number, date?: string) => void;
   onSeeMore: (section: LibrarySection) => void;
   loadingMore: boolean;
 }) {
@@ -226,7 +247,7 @@ function SectionCard({
       ) : (
         <Box>
           {section.books.map((book) => (
-            <BookRow key={book.bookId} book={book} genres={genres} onBooking={onBooking} />
+            <BookRow key={book.bookId} book={book} genres={genres} onBooking={onBooking} onCalendar={(date) => onCalendar(book.bookId, date)} />
           ))}
         </Box>
       )}
@@ -239,6 +260,15 @@ function SectionCard({
         </Box>
       )}
     </Card>
+  );
+}
+
+export function RosterLayout() {
+  return (
+    <>
+      <RosterPage />
+      <Outlet />
+    </>
   );
 }
 
@@ -271,10 +301,38 @@ export function RosterPage() {
     [libraries, filters.branches],
   );
   const filtersKey = searchParams.toString();
+  const calendarBookId = Number(searchParams.get('calendarBook'));
+  const calendarLibraryId = Number(searchParams.get('calendarLibrary'));
+  const calendarOpen = Number.isSafeInteger(calendarBookId) && calendarBookId > 0 &&
+    Number.isSafeInteger(calendarLibraryId) && calendarLibraryId > 0;
+  const calendarToday = libraries.find((library) => library.id === calendarLibraryId)?.nowLocal.slice(0, 10) ?? defaults.from;
+  const calendarBranches = branches.filter((branch) => branch.libraryIds.includes(calendarLibraryId) &&
+    (filters.branches.length === 0 || filters.branches.includes(branch.id)));
+  const calendarDateParam = searchParams.get('calendarDate') ?? '';
+  const calendarDate = /^\d{4}-\d{2}-\d{2}$/.test(calendarDateParam) && !Number.isNaN(Date.parse(calendarDateParam))
+    ? calendarDateParam : filters.from;
+
+  function openCalendar(libraryId: number, bookId: number, date = filters.from) {
+    const next = new URLSearchParams(searchParams);
+    next.set('calendarLibrary', String(libraryId));
+    next.set('calendarBook', String(bookId));
+    next.set('calendarDate', date);
+    setSearchParams(next);
+  }
+
+  function closeCalendar() {
+    const next = new URLSearchParams(searchParams);
+    for (const key of ['calendarLibrary', 'calendarBook', 'calendarDate']) next.delete(key);
+    setSearchParams(next);
+  }
 
   function updateFilters(update: Partial<RosterFilters>, replace = false) {
     const next = { ...filters, ...update };
-    setSearchParams(updateRosterQuery(new URLSearchParams(searchParams), next), { replace });
+    const query = updateRosterQuery(new URLSearchParams(searchParams), next);
+    if (!replace) {
+      for (const key of ['calendarLibrary', 'calendarBook', 'calendarDate']) query.delete(key);
+    }
+    setSearchParams(query, { replace });
   }
 
   useEffect(() => {
@@ -424,7 +482,25 @@ export function RosterPage() {
       </Card>
       {error && <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => setRefreshVersion((version) => version + 1)}>Retry</Button>}>{error}</Alert>}
       {dateRangeError && <Alert severity="error">The date window must be valid and no longer than 31 days.</Alert>}
-      {loading ? (
+      {calendarOpen ? (
+        <BookCalendar
+          libraryId={calendarLibraryId}
+          bookId={calendarBookId}
+          date={calendarDate}
+          today={calendarToday}
+          refreshVersion={refreshVersion}
+          branches={calendarBranches}
+          onBranch={(branchId) => updateFilters({ branches: [branchId], libraries: [] })}
+          onLibrary={() => updateFilters({ branches: [], libraries: [calendarLibraryId] })}
+          onDate={(date) => {
+            const next = new URLSearchParams(searchParams);
+            next.set('calendarDate', date);
+            setSearchParams(next, { replace: true });
+          }}
+          onClose={closeCalendar}
+          onBooking={openBooking}
+        />
+      ) : loading ? (
         <Stack spacing={2} aria-label="Loading roster">
           {[0, 1].map((item) => <Skeleton key={item} variant="rounded" height={150} />)}
         </Stack>
@@ -438,6 +514,7 @@ export function RosterPage() {
               section={section}
               genres={genresById}
               onBooking={openBooking}
+              onCalendar={(bookId, date) => openCalendar(section.libraryId, bookId, date)}
               onSeeMore={(selected) => void seeMore(selected)}
               loadingMore={loadingMore.includes(section.libraryId)}
             />

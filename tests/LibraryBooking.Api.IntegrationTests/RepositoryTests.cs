@@ -2,12 +2,53 @@ using LibraryBooking.Infrastructure.Entities;
 using LibraryBooking.Infrastructure.Repositories;
 using LibraryBooking.Api.Infrastructure;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
 
 namespace LibraryBooking.Api.IntegrationTests;
 
 public sealed class RepositoryTests(DatabaseFixture fixture) : DatabaseTest(fixture)
 {
+    [Fact]
+    public async Task Shared_reference_migration_preserves_existing_bookings_and_counters_without_data_rewrites()
+    {
+        await using var db = Fixture.CreateContext();
+        var migrations = db.Database.GetMigrations().ToArray();
+        var sharedMigration = Array.FindIndex(migrations, migration => migration.EndsWith("_SharedBookingReferences"));
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(migrations[sharedMigration - 1]);
+        try
+        {
+            await TestData.SeedAsync(db, 2);
+            var first = TestData.Booking("BK2026111000001");
+            var second = TestData.Booking("BK2026111000002");
+            second.BookId = 2;
+            db.Bookings.AddRange(first, second);
+            db.BookingReferenceSequences.Add(new BookingReferenceSequence { SeqDate = TestData.Date, LastValue = 2 });
+            await db.SaveChangesAsync();
+            var original = new[] { first, second }
+                .Select(booking => (booking.Id, booking.ReferenceNumber, booking.BookId, booking.Xmin)).ToArray();
+
+            await migrator.MigrateAsync(migrations[sharedMigration]);
+            db.ChangeTracker.Clear();
+            var persisted = await db.Bookings.OrderBy(booking => booking.Id).ToArrayAsync();
+            Assert.Equal(original, persisted.Select(booking =>
+                (booking.Id, booking.ReferenceNumber, booking.BookId, booking.Xmin)).ToArray());
+            Assert.Equal(2, (await db.BookingReferenceSequences.SingleAsync()).LastValue);
+
+            var shared = TestData.Booking(first.ReferenceNumber);
+            shared.BookId = 2;
+            db.Bookings.Add(shared);
+            await db.SaveChangesAsync();
+            Assert.Equal(2, await db.Bookings.CountAsync(booking => booking.ReferenceNumber == first.ReferenceNumber));
+        }
+        finally
+        {
+            await migrator.MigrateAsync();
+        }
+    }
+
     [Fact]
     public async Task Schema_has_real_jsonb_timestamptz_and_composite_primary_keys()
     {

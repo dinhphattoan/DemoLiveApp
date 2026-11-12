@@ -10,6 +10,7 @@ public sealed class RosterFilter
     public int[] LibraryIds { get; init; } = [];
     public int[] GenreIds { get; init; } = [];
     public string? Ref { get; init; }
+    public int? BookId { get; init; }
     public string? From { get; init; }
     public string? To { get; init; }
     public int Skip { get; init; }

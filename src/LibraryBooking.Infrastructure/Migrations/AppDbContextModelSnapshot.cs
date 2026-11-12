@@ -388,10 +388,6 @@ namespace LibraryBooking.Infrastructure.Migrations
                     b.HasIndex("LibraryId")
                         .HasDatabaseName("ix_bookings_library_id");
 
-                    b.HasIndex("ReferenceNumber")
-                        .IsUnique()
-                        .HasDatabaseName("ix_bookings_reference_number");
-
                     b.HasIndex("RuleSetVersionId")
                         .HasDatabaseName("ix_bookings_rule_set_version_id");
 
@@ -403,6 +399,10 @@ namespace LibraryBooking.Infrastructure.Migrations
 
                     b.HasIndex("CreatedByUserId", "Status")
                         .HasDatabaseName("ix_bookings_created_by_user_id_status");
+
+                    b.HasIndex("ReferenceNumber", "BookId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_bookings_reference_number_book_id");
 
                     b.HasIndex("Status", "NextDueAt")
                         .HasDatabaseName("ix_bookings_status_next_due_at");

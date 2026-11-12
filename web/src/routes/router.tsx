@@ -3,7 +3,7 @@ import { Alert, Box, Button, CircularProgress, Typography } from '@mui/material'
 import { LoginPage, RegisterPage } from '../auth/pages';
 import { hasRole, useAuth } from '../auth/auth';
 import { AppShell } from '../components/AppShell';
-import { RosterPage } from '../pages/roster/RosterPage';
+import { RosterLayout } from '../pages/roster/RosterPage';
 import { HistoryPage } from '../pages/history/HistoryPage';
 import { ProfilePage } from '../pages/profile/ProfilePage';
 import { BalancePage } from '../pages/balance/BalancePage';
@@ -84,15 +84,23 @@ export const router = createBrowserRouter([
         element: <AppShell />,
         children: [
           { path: '/', element: <Navigate to="/roster" replace /> },
-          { path: '/roster', element: <RosterPage /> },
+          {
+            path: '/roster',
+            element: <RosterLayout />,
+            children: [
+              { path: 'bookings/:bookingId', element: <BookingDetailRoute /> },
+              {
+                element: <CommunityOnly />,
+                children: [{ path: 'new', element: <CreateBookingRoute /> }],
+              },
+            ],
+          },
           {
             element: <CommunityOnly />,
             children: [
-              { path: '/roster/new', element: <CreateBookingRoute /> },
               { path: '/balance', element: <BalancePage /> },
             ],
           },
-          { path: '/roster/bookings/:bookingId', element: <BookingDetailRoute /> },
           { path: '/history', element: <HistoryPage /> },
           { path: '/profile', element: <ProfilePage /> },
           {

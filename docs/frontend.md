@@ -54,6 +54,23 @@ cannot exceed 31 days. Library sections load 30 books at a time; each
 See more action requests only that section's next page. Refresh and stale
 request cancellation use the live roster API.
 
+Click a book row or title to open its monthly calendar. Each date contains
+keyboard-accessible booking spans; selecting a date lists all its bookings in
+start/end-time order in the right-hand agenda. Selecting a span opens the existing
+booking details. Month navigation and Today load the full month for that book,
+independently of the list's date/reference filters. The library's time zone is
+displayed and its local date defines Today. Calendar book, library and selected
+date are stored in the URL and retained when opening/closing booking details.
+Changing list filters, including reference search, returns to the matching book
+list rather than leaving the search confined to an open book calendar.
+Book rows show at most six booking chips; `+N more` opens the calendar on the
+first hidden booking's date. Calendar cells show at most three spans; their
+`+N more` action selects the date and reveals all bookings in the uncapped agenda.
+Rows, chips, dates and spans have hover and keyboard-focus cues. The calendar's
+left-side back button and branch → library → book breadcrumb provide navigation
+back to the list. When a library belongs to multiple branches, the breadcrumb
+shows the selected owning branches, or all owning branches if none were selected.
+
 The Community-only `/roster/new` route overlays the roster with a responsive
 right-side create panel. Single-book selection and multi-book candidates use
 the catalog API; multi-select supports branch/library/genre filters, 30-book
@@ -63,11 +80,16 @@ Client validation uses the owner library's `nowLocal`; `/bookings/preview`
 provides current prices, rule version, date counts and deadlines. Saving first
 checks current active rules for advisory clashes, then relies on the server's
 atomic create contract as the definitive check. Every successful create
-returns its server references; lock/deadlock retries are explicit and terms
+returns one shared server reference for all books in that save, with separate
+booking IDs for individual detail/edit/cancel operations. Reference search finds
+all matching books (using See more for additional pages). Lock/deadlock retries are explicit and terms
 changes require reviewing and accepting the refreshed preview again.
 
 Booking details open as a roster overlay and use `GET /bookings/{id}`. The
-owner's library time zone is shown for occurrence deadlines. Community owners
+roster is a persistent parent route: opening, switching or closing details
+changes only the child panel, without remounting or reloading the roster or
+calendar. Their selected date, entries and scroll position stay in place.
+The owner's library time zone is shown for occurrence deadlines. Community owners
 can edit time or recurrence, cancel one upcoming date, or cancel the whole
 booking; admins and non-owners are read-only. Edit and cancellation requests use
 the synchronous booking mutation endpoints and refresh the returned detail.
